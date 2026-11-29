@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation'
 
-import { db } from '@/lib/db'
 import { empresa } from '@/lib/compras-db'
-import { filasDeVenta, porSeccion, precioCanal } from '@/lib/lista-venta'
+import { porClase, precioCanal } from '@/lib/lista-venta'
+import { leerListaVenta } from '@/lib/lista-venta-db'
 import Botones from './botones'
 
 export const dynamic = 'force-dynamic'
@@ -19,17 +19,15 @@ const UNIDAD: Record<string, string> = { m: 'metro', mt: 'metro', meter: 'metro'
 export default async function ImprimirLista({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ canal?: string }> }) {
   const { id } = await params
   const { canal: canalId } = await searchParams
-  const [v, e] = await Promise.all([
-    db.listaVenta.findUnique({ where: { id }, include: { familias: true, canales: { include: { canal: true } }, listaPrecios: { include: { items: { orderBy: { posicion: 'asc' } } } } } }),
-    empresa()
-  ])
-  if (!v) notFound()
-  const filas = filasDeVenta(v.listaPrecios.items, { factor: v.factor, tipoCambio: v.tipoCambio }, v.familias)
+  const [leida, e] = await Promise.all([leerListaVenta(id), empresa()])
+  if (!leida) notFound()
+  const { v, filas } = leida
   // Cada canal recibe su lista con su precio; el descuento no se muestra:
   // para la ferretería, ese es su precio.
   const canal = v.canales.find((c) => c.id === canalId) ?? null
   const precio = (p: number) => (canal ? precioCanal(p, canal.descuentoPct) : p)
-  const secciones = porSeccion(filas)
+  const grupos = porClase(filas, leida.clases.map((c) => ({ id: c.claseId, nombre: c.clase.nombre })))
+  const conPn = filas.some((f) => /PN\d+/.test(f.grupo))
   const vence = v.validezDias != null ? new Date(v.actualizadoEn.getTime() + v.validezDias * 86400000) : null
 
   return (
@@ -40,14 +38,15 @@ export default async function ImprimirLista({ params, searchParams }: { params: 
           body { background: #e5e7eb; }
           .hoja { max-width: 210mm; margin: 16px auto; background: #fff; padding: 14mm; color: #1f2937; font-size: 10pt; }
           .hoja h1 { font-size: 16pt; color: #1d4ed8; margin: 0; }
-          .hoja h2 { font-size: 10pt; color: #fff; background: #0f766e; padding: 4px 8px; border-radius: 4px; margin: 14px 0 6px; }
+          .hoja h2 { font-size: 11pt; color: #fff; background: #0f766e; padding: 4px 8px; border-radius: 4px; margin: 16px 0 6px; }
+          .hoja h3 { font-size: 10pt; color: #0f766e; margin: 10px 0 4px; }
           .hoja table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
           .hoja th { background: #ecfdf5; text-align: left; padding: 4px 6px; border: 1px solid #d1d5db; }
           .hoja td { padding: 4px 6px; border: 1px solid #e5e7eb; }
           .hoja .der { text-align: right; font-variant-numeric: tabular-nums; }
           .hoja .pie { margin-top: 14px; font-size: 9pt; color: #4b5563; }
           .botones { max-width: 210mm; margin: 0 auto; display: flex; gap: 8px; justify-content: flex-end; }
-          @media print { body { background: #fff; } .botones { display: none; } .hoja { margin: 0; padding: 0; } h2 { break-after: avoid; } tr { break-inside: avoid; } }
+          @media print { body { background: #fff; } .botones { display: none; } .hoja { margin: 0; padding: 0; } h2, h3 { break-after: avoid; } tr { break-inside: avoid; } }
         `}</style>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'flex-start' }}>
           <div>
@@ -85,32 +84,38 @@ export default async function ImprimirLista({ params, searchParams }: { params: 
             </tbody>
           </table>
         )}
-        {secciones.map((g) => (
-          <div key={g.seccion}>
-            <h2>{g.seccion}</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Producto</th>
-                  <th>Medida</th>
-                  <th>Unidad</th>
-                  <th className="der">Precio neto CLP</th>
-                </tr>
-              </thead>
-              <tbody>
-                {g.filas.map((x, k) => (
-                  <tr key={k}>
-                    <td>{x.descripcion}</td>
-                    <td>{x.especificacion ?? '—'}</td>
-                    <td>{UNIDAD[x.unidadVenta.toLowerCase()] ?? x.unidadVenta}</td>
-                    <td className="der">${pesos(precio(x.precioClp))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {grupos.map((g) => (
+          <div key={g.clase}>
+            <h2>{g.clase}</h2>
+            {g.secciones.map((x) => (
+              <div key={x.seccion}>
+                <h3>{x.seccion}</h3>
+                <table>
+                  <thead>
+                    <tr>
+                      {/* Lo enlazado ya dice el producto en el modelo; lo demás lo nombra en cada fila. */}
+                      {!g.enlazada && <th>Producto</th>}
+                      <th>Medida</th>
+                      <th>Unidad</th>
+                      <th className="der">Precio neto CLP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {x.filas.map((f, k) => (
+                      <tr key={k}>
+                        {!g.enlazada && <td>{f.nombreVenta}</td>}
+                        <td>{f.medidaVenta || '—'}</td>
+                        <td>{UNIDAD[f.unidadVenta.toLowerCase()] ?? f.unidadVenta}</td>
+                        <td className="der">${pesos(precio(f.precioClp))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
           </div>
         ))}
-        <p className="pie">Precios netos en pesos chilenos, más IVA. Sujetos a disponibilidad de stock del embarque.</p>
+        <p className="pie">Precios netos en pesos chilenos, más IVA. Sujetos a disponibilidad de stock del embarque.{conPn ? ' Presión nominal (PN) según DIN 8077.' : ''}</p>
       </div>
     </>
   )

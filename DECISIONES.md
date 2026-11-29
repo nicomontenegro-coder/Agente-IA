@@ -96,3 +96,14 @@ de gestiones que no existía.
 - **La compra la decide la empresa:** un solo embudo por cliente. Una gestión puede decir en qué local fue.
 - Mismo RUT = mismo cliente con sus sucursales; RUT distinto (franquicia) = otro cliente. Al fusionar o importar,
   una ciudad nueva se agrega como sucursal: no hay que elegir entre ciudades. Ver `lecciones/img/cliente-sucursales.png`.
+
+## 2026-11-29 — La lista de venta se rige por la clase
+
+- **El margen y la unidad de venta van por clase** (Tubo: 65%, tira de 4 m; Fitting: 65%, por unidad), con
+  **excepciones por atributo** (Fitting con inserto de bronce: 55%). Las clases y sus atributos son datos de la
+  base de productos, así que sirven igual para la lista de Lvzhou y para la del próximo proveedor.
+- **La familia del proveedor queda solo para lo no enlazado.** Se muestra en «Sin clasificar», con el enlace a
+  «Revisar y enlazar»: enlazar es lo que hace que un producto se venda por su clase.
+- **Documento para clientes:** clase › modelo › medida, y al final «Otros productos». El PN lleva su norma.
+- Las listas ya creadas se pasaron solas: Tubería PPR → Tubo, Fittings PPR → Fitting, y si los metálicos tenían
+  otro margen, quedó como excepción de inserto de bronce y de acero inoxidable.

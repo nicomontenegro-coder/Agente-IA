@@ -6,7 +6,8 @@ import FormAccion from '@/componentes/form-accion'
 import TablaInteractiva from '@/componentes/tabla-interactiva'
 import { db } from '@/lib/db'
 import { fecha, numero } from '@/lib/formato'
-import { filasDeVenta, vigencia, familiasDe, pisoDeVenta, precioCanal, margenConDescuento } from '@/lib/lista-venta'
+import { vigencia, pisoDeVenta, precioCanal, margenConDescuento } from '@/lib/lista-venta'
+import { leerListaVenta } from '@/lib/lista-venta-db'
 import { guardarListaVenta } from '@/app/acciones/precios'
 
 export const dynamic = 'force-dynamic'
@@ -16,20 +17,29 @@ const fmt = (x: number | null | undefined) => (x == null ? '' : String(x).replac
 /** La lista de venta por dentro: parámetros, costos y márgenes. El cliente ve solo el documento impreso. */
 export default async function PaginaListaVenta({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const v = await db.listaVenta.findUnique({
-    where: { id },
-    include: { familias: true, canales: { orderBy: { posicion: 'asc' }, include: { canal: true } }, listaPrecios: { include: { proveedor: true, items: { orderBy: { posicion: 'asc' } } } } }
-  })
-  if (!v) notFound()
+  const leida = await leerListaVenta(id)
+  if (!leida) notFound()
+  const { v, items, familiasSueltas: familias, filas } = leida
   const l = v.listaPrecios
-  const todosLosCanales = await db.canalVenta.findMany({ orderBy: [{ posicion: 'asc' }, { nombre: 'asc' }] })
-  // En el orden del documento del proveedor: la base no garantiza ninguno, y
-  // con las filas cambiadas de lugar el factor de los tubos cae en los codos.
-  const orden = familiasDe(l.items).map((f) => f.familia)
-  const familias = [...v.familias].sort((a, b) => orden.indexOf(a.familia) - orden.indexOf(b.familia))
-  const filas = filasDeVenta(l.items, { factor: v.factor, tipoCambio: v.tipoCambio }, familias)
+  const [todosLosCanales, todasLasClases] = await Promise.all([
+    db.canalVenta.findMany({ orderBy: [{ posicion: 'asc' }, { nombre: 'asc' }] }),
+    db.clase.findMany({ include: { atributos: { orderBy: { posicion: 'asc' } } } })
+  ])
+  // Todas las clases de la base, en el orden de la lista y luego las que no tiene: una clase nueva aparece sin migrar nada.
+  const clases = [
+    ...leida.clases.map((c) => ({ ...c.clase, venta: c as { margenPct: number | null; unidadVenta: string | null; contenido: number | null } | null })),
+    ...todasLasClases.filter((c) => !leida.clases.some((x) => x.claseId === c.id)).map((c) => ({ ...c, venta: null }))
+  ]
+  const enlazados = (claseId: string) => items.filter((i) => i.producto?.claseId === claseId)
+  // Los atributos que pueden distinguir un margen: los de opciones (inserto, tipo, material).
+  const atributosExc = clases.flatMap((c) => c.atributos.filter((a) => a.tipo === 'OPCION').map((a) => ({ clase: c, a })))
+  const sinEnlazar = items.filter((i) => !i.producto?.claseId).length
+  const margenes = [
+    ...clases.filter((c) => c.venta?.margenPct != null).map((c) => ({ nombre: c.nombre, margenPct: c.venta!.margenPct! })),
+    ...v.excepciones.map((e) => ({ nombre: `${e.clase.nombre} ${e.atributo} ${e.valor}`, margenPct: e.margenPct })),
+    ...familias.filter((f) => f.margenPct != null).map((f) => ({ nombre: f.familia, margenPct: f.margenPct! }))
+  ]
   const vig = vigencia(l.fecha, l.validezDias)
-  const conPrecio = new Set(filas.map((f) => f.familia))
   const faltaTc = v.tipoCambio == null
 
   return (
@@ -77,38 +87,39 @@ export default async function PaginaListaVenta({ params }: { params: Promise<{ i
         </section>
 
         <section className="panel scroll-x">
-          <h2 className="font-semibold text-sm px-4 pt-3 pb-1">Margen y unidad de venta por familia</h2>
+          <h2 className="font-semibold text-sm px-4 pt-3 pb-1">Margen y unidad de venta por clase</h2>
           <p className="px-4 pb-2 text-xs text-[var(--texto-tenue)]">
-            Margen sobre el precio de venta (35 da 35%). Si la familia no se vende en la unidad del proveedor, indica la unidad de venta y cuánto trae: tira de 4 m = 4 m. Sin margen, la familia no se ofrece.
+            Para los productos enlazados a la base de productos. Margen sobre el precio de venta (65 da 65%). Si la clase no se vende en la unidad del proveedor, indica la unidad de venta y cuánto trae: tira de 4 m = 4 m. Sin margen, la clase no se ofrece.
           </p>
           <table className="tabla">
             <thead>
               <tr>
-                <th>Familia</th>
+                <th>Clase</th>
                 <th className="text-right">Margen %</th>
                 <th>Se vende por</th>
                 <th className="text-right">Trae</th>
               </tr>
             </thead>
             <tbody>
-              {familias.map((f) => {
-                const unidad = l.items.find((i) => i.familia === f.familia)?.unidad ?? ''
+              {clases.map((c) => {
+                const suyos = enlazados(c.id)
+                const unidad = suyos[0]?.unidad ?? ''
                 return (
-                  <tr key={f.id}>
+                  <tr key={c.id}>
                     <td>
-                      {f.familia}
-                      <input type="hidden" name="familia" value={f.familia} />
-                      <div className="text-xs text-[var(--texto-tenue)]">{conPrecio.has(f.familia) ? `proveedor cotiza por ${unidad}` : 'no se ofrece'}</div>
+                      {c.nombre}
+                      <input type="hidden" name="claseId" value={c.id} />
+                      <div className="text-xs text-[var(--texto-tenue)]">{suyos.length > 0 ? `${suyos.length} productos enlazados · proveedor cotiza por ${unidad}` : 'sin productos enlazados en esta lista'}</div>
                     </td>
                     <td className="text-right">
-                      <input name="margen" className="campo num w-20 ml-auto" inputMode="decimal" defaultValue={fmt(f.margenPct)} placeholder="35" aria-label={`Margen de ${f.familia}`} />
+                      <input name="claseMargen" className="campo num w-20 ml-auto" inputMode="decimal" defaultValue={fmt(c.venta?.margenPct)} placeholder="65" aria-label={`Margen de ${c.nombre}`} />
                     </td>
                     <td>
-                      <input name="unidadVenta" className="campo w-36" defaultValue={f.unidadVenta ?? ''} placeholder={unidad} aria-label={`Unidad de venta de ${f.familia}`} />
+                      <input name="claseUnidad" className="campo w-36" defaultValue={c.venta?.unidadVenta ?? ''} placeholder={unidad} aria-label={`Unidad de venta de ${c.nombre}`} />
                     </td>
                     <td className="text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <input name="contenido" className="campo num w-20" inputMode="decimal" defaultValue={fmt(f.contenido)} aria-label={`Cuánto trae cada unidad de venta de ${f.familia}`} />
+                        <input name="claseContenido" className="campo num w-20" inputMode="decimal" defaultValue={fmt(c.venta?.contenido)} aria-label={`Cuánto trae cada unidad de venta de ${c.nombre}`} />
                         <span className="text-sm text-[var(--texto-suave)]">{unidad}</span>
                       </div>
                     </td>
@@ -117,10 +128,102 @@ export default async function PaginaListaVenta({ params }: { params: Promise<{ i
               })}
             </tbody>
           </table>
+          <h3 className="font-semibold text-sm px-4 pt-4 pb-1">Excepciones de margen</h3>
+          <p className="px-4 pb-2 text-xs text-[var(--texto-tenue)]">Otro margen para los productos de una clase con un atributo: los fittings con inserto de bronce, por ejemplo. Ganan sobre el margen de la clase.</p>
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Clase y atributo</th>
+                <th>Valor</th>
+                <th className="text-right">Margen %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...v.excepciones, null, null].map((e, k) => (
+                <tr key={e?.id ?? `nueva-${k}`}>
+                  <td>
+                    <select
+                      name="excAtributo"
+                      className="campo"
+                      defaultValue={e ? `${e.claseId}|${e.atributo}` : ''}
+                      aria-label={`Atributo de la excepción ${k + 1}`}
+                    >
+                      <option value="">—</option>
+                      {atributosExc.map(({ clase, a }) => (
+                        <option key={`${clase.id}|${a.clave}`} value={`${clase.id}|${a.clave}`}>
+                          {clase.nombre} · {a.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input name="excValor" className="campo" list="valores-excepcion" defaultValue={e?.valor ?? ''} placeholder={k === 0 ? 'bronce' : ''} aria-label={`Valor de la excepción ${k + 1}`} />
+                  </td>
+                  <td className="text-right">
+                    <input name="excMargen" className="campo num w-20 ml-auto" inputMode="decimal" defaultValue={fmt(e?.margenPct)} placeholder={k === 0 ? '55' : ''} aria-label={`Margen de la excepción ${k + 1}`} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <datalist id="valores-excepcion">
+            {[...new Set(atributosExc.flatMap(({ a }) => (a.opciones ?? '').split(',').map((o) => o.trim()).filter(Boolean)))].map((o) => (
+              <option key={o} value={o} />
+            ))}
+          </datalist>
         </section>
+
+        {familias.length > 0 && (
+          <section className="panel scroll-x">
+            <h2 className="font-semibold text-sm px-4 pt-3 pb-1">Sin clasificar: por familia del proveedor</h2>
+            <p className="px-4 pb-2 text-xs text-[var(--texto-tenue)]">
+              {sinEnlazar} productos de la lista no están enlazados a la base de productos: se venden según la familia que les puso el proveedor.{' '}
+              <Link href={`/precios/${l.id}/productos`} className="text-[var(--acento)] underline">
+                Revisar y enlazar
+              </Link>
+            </p>
+            <table className="tabla">
+              <thead>
+                <tr>
+                  <th>Familia del proveedor</th>
+                  <th className="text-right">Margen %</th>
+                  <th>Se vende por</th>
+                  <th className="text-right">Trae</th>
+                </tr>
+              </thead>
+              <tbody>
+                {familias.map((f) => {
+                  const sueltos = items.filter((i) => i.familia === f.familia && !i.producto?.claseId)
+                  const unidad = sueltos[0]?.unidad ?? ''
+                  return (
+                    <tr key={f.id}>
+                      <td>
+                        {f.familia}
+                        <input type="hidden" name="familia" value={f.familia} />
+                        <div className="text-xs text-[var(--texto-tenue)]">{sueltos.length} sin enlazar · proveedor cotiza por {unidad}</div>
+                      </td>
+                      <td className="text-right">
+                        <input name="margen" className="campo num w-20 ml-auto" inputMode="decimal" defaultValue={fmt(f.margenPct)} placeholder="35" aria-label={`Margen de ${f.familia}`} />
+                      </td>
+                      <td>
+                        <input name="unidadVenta" className="campo w-36" defaultValue={f.unidadVenta ?? ''} placeholder={unidad} aria-label={`Unidad de venta de ${f.familia}`} />
+                      </td>
+                      <td className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <input name="contenido" className="campo num w-20" inputMode="decimal" defaultValue={fmt(f.contenido)} aria-label={`Cuánto trae cada unidad de venta de ${f.familia}`} />
+                          <span className="text-sm text-[var(--texto-suave)]">{unidad}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </section>
+        )}
         <section className="panel scroll-x">
           <h2 className="font-semibold text-sm px-4 pt-3 pb-1">Canales de venta</h2>
-          <p className="px-4 pb-2 text-xs text-[var(--texto-tenue)]">Descuento sobre el precio de lista para cada canal. No puede dejar el margen bajo el mínimo en ninguna familia. Los canales se agregan en Ajustes.</p>
+          <p className="px-4 pb-2 text-xs text-[var(--texto-tenue)]">Descuento sobre el precio de lista para cada canal. No puede dejar el margen bajo el mínimo en ningún producto. Los canales se agregan en Ajustes.</p>
           <table className="tabla">
             <thead>
               <tr>
@@ -173,7 +276,7 @@ export default async function PaginaListaVenta({ params }: { params: Promise<{ i
         {faltaTc || v.factor == null ? (
           <p className="px-4 py-3 text-sm text-[var(--texto-suave)]">Ingresa el tipo de cambio, el factor de internación y su origen.</p>
         ) : filas.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-[var(--texto-suave)]">Ingresa el margen de al menos una familia.</p>
+          <p className="px-4 py-3 text-sm text-[var(--texto-suave)]">Ingresa el margen de al menos una clase o familia.</p>
         ) : (
           <>
           <TablaInteractiva
@@ -193,7 +296,9 @@ export default async function PaginaListaVenta({ params }: { params: Promise<{ i
                     { clave: 'minimo', titulo: 'Precio mínimo', derecha: true },
                     { clave: 'desc', titulo: 'Desc. máx.', derecha: true }
                   ]
-                : [])
+                : []),
+              { clave: 'margen', titulo: 'Margen', derecha: true },
+              { clave: 'origen', titulo: 'Margen según' }
             ]}
             filas={filas.map((f, k) => {
               const piso = v.margenMinimoPct != null ? pisoDeVenta(f.landedClp, f.precioClp, v.margenMinimoPct) : null
@@ -201,8 +306,10 @@ export default async function PaginaListaVenta({ params }: { params: Promise<{ i
                 id: String(k),
                 seccion: f.seccion,
                 celdas: {
-                  producto: { texto: f.descripcion, valor: f.descripcion },
-                  medida: { texto: f.especificacion ?? '—', valor: f.especificacion },
+                  producto: { texto: f.nombreVenta, valor: f.nombreVenta },
+                  medida: { texto: f.medidaVenta || '—', valor: f.medidaVenta },
+                  margen: { texto: `${numero(f.margenPct, f.margenPct % 1 ? 1 : 0)}%`, valor: f.margenPct },
+                  origen: { texto: f.origen, valor: f.origen },
                   vende: { texto: f.unidadVenta, valor: f.unidadVenta },
                   fob: { texto: numero(f.fobVenta, 3), valor: f.fobVenta },
                   landed: { texto: numero(f.landedClp, 0), valor: f.landedClp },
@@ -221,10 +328,7 @@ export default async function PaginaListaVenta({ params }: { params: Promise<{ i
           {v.canales.length > 0 && (
             <p className="px-4 py-2 text-xs text-[var(--texto-tenue)]">
               Margen que deja cada canal:{' '}
-              {familias
-                .filter((f) => f.margenPct != null)
-                .map((f) => `${f.familia} ${v.canales.map((c) => `${c.canal.nombre} ${margenConDescuento(f.margenPct!, c.descuentoPct).toLocaleString('es-CL')}%`).join(', ')}`)
-                .join(' · ')}
+              {margenes.map((f) => `${f.nombre} ${v.canales.map((c) => `${c.canal.nombre} ${margenConDescuento(f.margenPct, c.descuentoPct).toLocaleString('es-CL')}%`).join(', ')}`).join(' · ')}
             </p>
           )}
           </>

@@ -56,6 +56,14 @@ export function familiasDe(items: { familia: string }[]): { familia: string; pro
   return [...cuenta].map(([familia, productos]) => ({ familia, productos }))
 }
 
+export interface ProductoEnlazado {
+  nombre: string
+  modelo: string | null
+  claseId: string | null
+  /** Valores de los atributos: { tipo: 'terminal', inserto: 'bronce' }. */
+  atributos: Record<string, string | number>
+}
+
 export interface ItemLista {
   familia: string
   descripcion: string
@@ -64,11 +72,13 @@ export interface ItemLista {
   precio: number | null
   /** PN aprobado a mano; si no hay, se calcula de la medida. */
   pn?: string | null
+  /** El producto GESI enlazado: decide la clase, el modelo y el margen. */
+  producto?: ProductoEnlazado | null
 }
 
-/** Cómo se vende una familia: el margen y, si no se vende en la unidad del proveedor, la unidad de venta. */
-export interface VentaFamilia {
-  familia: string
+/** Cómo se vende una clase (Tubo, Fitting): el margen y la unidad de venta. */
+export interface VentaClase {
+  claseId: string
   margenPct: number | null
   /** «tira de 4 m». Null: se vende en la unidad del proveedor. */
   unidadVenta: string | null
@@ -76,29 +86,87 @@ export interface VentaFamilia {
   contenido: number | null
 }
 
+/** Otro margen para los productos de una clase con un atributo dado: inserto = bronce. */
+export interface ExcepcionMargen {
+  claseId: string
+  atributo: string
+  valor: string
+  margenPct: number
+}
+
+/** Para lo que no está enlazado a un producto GESI: por la familia que puso el proveedor. */
+export interface VentaFamilia {
+  familia: string
+  margenPct: number | null
+  unidadVenta: string | null
+  contenido: number | null
+}
+
+export interface ReglasVenta {
+  clases: VentaClase[]
+  excepciones: ExcepcionMargen[]
+  familias: VentaFamilia[]
+}
+
+const normal = (x: string | number) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+
+/** El margen y la unidad de venta de un ítem, y de dónde salen. */
+export function parametrosDe(i: ItemLista, reglas: ReglasVenta): { margenPct: number | null; unidadVenta: string | null; contenido: number | null; origen: string } | null {
+  const p = i.producto
+  if (p?.claseId) {
+    const c = reglas.clases.find((x) => x.claseId === p.claseId)
+    if (!c) return null
+    const e = reglas.excepciones.find((x) => x.claseId === p.claseId && p.atributos[x.atributo] != null && normal(p.atributos[x.atributo]) === normal(x.valor))
+    return { margenPct: e ? e.margenPct : c.margenPct, unidadVenta: c.unidadVenta, contenido: c.contenido, origen: e ? `excepción: ${e.atributo} = ${e.valor}` : 'clase' }
+  }
+  const f = reglas.familias.find((x) => x.familia === i.familia)
+  return f ? { margenPct: f.margenPct, unidadVenta: f.unidadVenta, contenido: f.contenido, origen: 'familia del proveedor' } : null
+}
+
 /**
  * Las filas de una lista de venta: la pantalla interna y el documento para
  * clientes llaman a esta misma función, para que nunca digan dos precios
  * distintos del mismo producto.
  *
- * El factor y el tipo de cambio son uno para toda la lista; el margen y la
- * unidad de venta van por familia. El tubo se cotiza por metro y se vende por
- * tira: el costo de la tira es el del metro por 4, y el margen va encima.
- * Solo entran las medidas con precio del proveedor y las familias con margen.
+ * El factor y el tipo de cambio son uno para toda la lista. Lo enlazado a un
+ * producto GESI se vende según su clase (con excepciones por atributo) y se
+ * agrupa por modelo; lo que no está enlazado, según la familia del proveedor,
+ * marcado «sin clasificar». El tubo se cotiza por metro y se vende por tira:
+ * el costo de la tira es el del metro por 4, y el margen va encima.
  */
 export function filasDeVenta<T extends ItemLista>(
   items: T[],
   general: { factor: number | null; tipoCambio: number | null },
-  familias: VentaFamilia[]
-): (T & PrecioVenta & { unidadVenta: string; fobVenta: number; seccion: string })[] {
-  const por = new Map(familias.map((f) => [f.familia, f]))
+  reglas: ReglasVenta
+): (T & PrecioVenta & { unidadVenta: string; fobVenta: number; seccion: string; grupo: string; nombreVenta: string; medidaVenta: string; margenPct: number; origen: string })[] {
   return items.flatMap((i) => {
-    const f = por.get(i.familia)
-    if (!f || i.precio == null) return []
-    const porUnidad = f.unidadVenta && f.contenido && f.contenido > 0
-    const fobVenta = porUnidad ? redondear(i.precio * f.contenido!, 6) : i.precio
-    const p = precioVenta(fobVenta, { factor: general.factor, margenPct: f.margenPct }, general.tipoCambio)
-    return p ? [{ ...i, ...p, fobVenta, unidadVenta: porUnidad ? f.unidadVenta! : i.unidad, seccion: seccionDe(i.familia, i.especificacion, i.pn ?? null) }] : []
+    const r = parametrosDe(i, reglas)
+    if (!r || i.precio == null) return []
+    const porUnidad = r.unidadVenta && r.contenido && r.contenido > 0
+    const fobVenta = porUnidad ? redondear(i.precio * r.contenido!, 6) : i.precio
+    const p = precioVenta(fobVenta, { factor: general.factor, margenPct: r.margenPct }, general.tipoCambio)
+    if (!p) return []
+    const prod = i.producto
+    const enlazado = !!prod?.claseId
+    // Enlazado: la sección es el modelo y la medida es lo que el nombre agrega al modelo («Codo 90° PPR» › «20»).
+    // El PN va al final del nombre del tubo («Tubo PPR desnudo 20×2,8 PN16»), así que se quitan las palabras del modelo, no un prefijo.
+    const delModelo = new Set((prod?.modelo ?? '').split(/\s+/))
+    const medida = enlazado && prod!.modelo ? prod!.nombre.split(/\s+/).filter((w) => !delModelo.has(w)).join(' ') : (i.especificacion ?? '')
+    return [
+      {
+        ...i,
+        ...p,
+        fobVenta,
+        unidadVenta: porUnidad ? r.unidadVenta! : i.unidad,
+        seccion: enlazado ? (prod!.modelo ?? prod!.nombre) : `Sin clasificar · ${seccionDe(i.familia, i.especificacion, i.pn ?? null)}`,
+        // Lo que lee el cliente: el modelo, o la familia del proveedor sin la marca interna.
+        grupo: enlazado ? (prod!.modelo ?? prod!.nombre) : seccionDe(i.familia, i.especificacion, i.pn ?? null),
+        nombreVenta: enlazado ? prod!.nombre : i.descripcion,
+        medidaVenta: medida,
+        margenPct: r.margenPct!,
+        origen: r.origen
+      }
+    ]
   })
 }
 
@@ -130,4 +198,22 @@ export function porSeccion<F extends { seccion: string }>(filas: F[]): { seccion
   const grupos = new Map<string, F[]>()
   for (const f of filas) grupos.set(f.seccion, [...(grupos.get(f.seccion) ?? []), f])
   return [...grupos].map(([seccion, filas]) => ({ seccion, filas }))
+}
+
+/**
+ * El documento para clientes ordenado como la base de productos: primero cada
+ * clase (Tubo, Fitting) con sus modelos, y al final lo que no está enlazado,
+ * por la familia que puso el proveedor. El cliente no ve «sin clasificar».
+ */
+export function porClase<F extends { grupo: string; producto?: ProductoEnlazado | null }>(
+  filas: F[],
+  clases: { id: string; nombre: string }[]
+): { clase: string; enlazada: boolean; secciones: { seccion: string; filas: F[] }[] }[] {
+  const conClase = (id: string | null) => filas.filter((f) => (f.producto?.claseId ?? null) === id)
+  const grupos = clases.map((c) => ({ clase: c.nombre, enlazada: true, filas: conClase(c.id) }))
+  const otros = filas.filter((f) => !f.producto?.claseId || !clases.some((c) => c.id === f.producto!.claseId))
+  grupos.push({ clase: 'Otros productos', enlazada: false, filas: otros })
+  return grupos
+    .filter((g) => g.filas.length > 0)
+    .map((g) => ({ clase: g.clase, enlazada: g.enlazada, secciones: porSeccion(g.filas.map((f) => ({ ...f, seccion: f.grupo }))) as { seccion: string; filas: F[] }[] }))
 }

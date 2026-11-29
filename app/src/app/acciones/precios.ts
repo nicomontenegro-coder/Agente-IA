@@ -59,6 +59,8 @@ export async function crearListaVenta(listaId: string): Promise<void> {
     data: {
       listaPreciosId: listaId,
       titulo: `Lista de precios ${lista.proveedor.nombre}`,
+      // Lo enlazado se vende por su clase; la familia del proveedor queda para lo que no lo está.
+      clases: { create: (await db.clase.findMany({ select: { id: true } })).map((c) => ({ claseId: c.id })) },
       familias: { create: familiasDe(lista.items).map((f) => ({ familia: f.familia })) }
     }
   })
@@ -77,24 +79,83 @@ export async function guardarListaVenta(ventaId: string, _e: EstadoForm, datos: 
   if (factor != null && !factorOrigen) return { error: 'Indica de dónde sale el factor' }
   const margenMinimoPct = numero(datos.get('margenMinimo'))
   if (margenMinimoPct != null && (margenMinimoPct < 0 || margenMinimoPct >= 100)) return { error: 'El margen mínimo debe estar entre 0 y 99%' }
+  const leerFila = (nombre: string, margen: FormDataEntryValue | null, unidad: FormDataEntryValue | null, contenido: FormDataEntryValue | null) => ({
+    nombre,
+    margenPct: numero(margen),
+    unidadVenta: texto(unidad),
+    contenido: numero(contenido)
+  })
+  const revisarFila = (f: { nombre: string; margenPct: number | null; unidadVenta: string | null; contenido: number | null }): string | null => {
+    if (f.margenPct != null && (f.margenPct < 0 || f.margenPct >= 100)) return `${f.nombre}: el margen debe estar entre 0 y 99%`
+    if (f.unidadVenta && !(f.contenido && f.contenido > 0)) return `${f.nombre}: indica cuánto trae cada ${f.unidadVenta}`
+    if (!f.unidadVenta && f.contenido != null) return `${f.nombre}: indica la unidad de venta (por ejemplo, tira de 4 m)`
+    if (f.margenPct != null && margenMinimoPct != null && f.margenPct < margenMinimoPct) {
+      return `${f.nombre}: el margen de lista (${f.margenPct}%) es menor que el margen mínimo (${margenMinimoPct}%): no quedaría espacio para descuentos`
+    }
+    return null
+  }
+
+  // Clases: el margen y la unidad de venta de lo enlazado a un producto GESI.
+  const clasesDb = await db.clase.findMany({ include: { atributos: true } })
+  const claseIds = datos.getAll('claseId')
+  const cMargen = datos.getAll('claseMargen')
+  const cUnidad = datos.getAll('claseUnidad')
+  const cContenido = datos.getAll('claseContenido')
+  const clases: { claseId: string; margenPct: number | null; unidadVenta: string | null; contenido: number | null }[] = []
+  for (let k = 0; k < claseIds.length; k++) {
+    const clase = clasesDb.find((c) => c.id === String(claseIds[k]))
+    if (!clase) return { error: 'Una de las clases ya no existe: recarga la página' }
+    const f = leerFila(clase.nombre, cMargen[k] ?? null, cUnidad[k] ?? null, cContenido[k] ?? null)
+    const error = revisarFila(f)
+    if (error) return { error }
+    clases.push({ claseId: clase.id, margenPct: f.margenPct, unidadVenta: f.unidadVenta, contenido: f.contenido })
+  }
+
+  // Excepciones: otro margen para un atributo de la clase (inserto = bronce).
+  // Cada excepción elige «clase|atributo» en una sola lista: un atributo no existe fuera de su clase.
+  const eAtributoClase = datos.getAll('excAtributo').map((x) => String(x).split('|'))
+  const eClase = eAtributoClase.map((x) => x[0] ?? '')
+  const eAtributo = eAtributoClase.map((x) => x[1] ?? '')
+  const eValor = datos.getAll('excValor')
+  const eMargen = datos.getAll('excMargen')
+  const excepciones: { claseId: string; atributo: string; valor: string; margenPct: number; posicion: number }[] = []
+  for (let k = 0; k < eClase.length; k++) {
+    const claseId = texto(eClase[k] ?? null)
+    const atributo = texto(eAtributo[k] ?? null)
+    const valor = texto(eValor[k] ?? null)
+    const margenPct = numero(eMargen[k] ?? null)
+    if (!claseId && !atributo && !valor && margenPct == null) continue
+    const clase = clasesDb.find((c) => c.id === claseId)
+    if (!clase) return { error: `Excepción ${k + 1}: selecciona la clase` }
+    const def = clase.atributos.find((a) => a.clave === atributo)
+    if (!def) return { error: `Excepción ${k + 1}: selecciona un atributo de ${clase.nombre}` }
+    if (!valor) return { error: `Excepción ${k + 1}: ingresa el valor de ${def.nombre.toLowerCase()}` }
+    const opciones = def.tipo === 'OPCION' && def.opciones ? def.opciones.split(',').map((o) => o.trim()) : null
+    if (opciones && !opciones.includes(valor)) return { error: `Excepción ${k + 1}: ${def.nombre.toLowerCase()} puede ser ${opciones.join(', ')}` }
+    if (margenPct == null) return { error: `Excepción ${k + 1}: ingresa el margen` }
+    const nombre = `${clase.nombre} con ${def.nombre.toLowerCase()} ${valor}`
+    const error = revisarFila({ nombre, margenPct, unidadVenta: null, contenido: null })
+    if (error) return { error }
+    if (excepciones.some((e) => e.claseId === claseId && e.atributo === atributo && e.valor === valor)) return { error: `${nombre} está dos veces` }
+    excepciones.push({ claseId: clase.id, atributo: def.clave, valor, margenPct, posicion: excepciones.length })
+  }
+
+  // Familias del proveedor: solo para lo que no está enlazado a una clase.
   const familias = datos.getAll('familia')
   const margenes = datos.getAll('margen')
   const unidades = datos.getAll('unidadVenta')
   const contenidos = datos.getAll('contenido')
-  const filas = familias.map((f, k) => ({
-    familia: String(f),
-    margenPct: numero(margenes[k] ?? null),
-    unidadVenta: texto(unidades[k] ?? null),
-    contenido: numero(contenidos[k] ?? null)
-  }))
+  const filas = familias.map((f, k) => ({ familia: String(f), ...leerFila(String(f), margenes[k] ?? null, unidades[k] ?? null, contenidos[k] ?? null) }))
   for (const f of filas) {
-    if (f.margenPct != null && (f.margenPct < 0 || f.margenPct >= 100)) return { error: `${f.familia}: el margen debe estar entre 0 y 99%` }
-    if (f.unidadVenta && !(f.contenido && f.contenido > 0)) return { error: `${f.familia}: indica cuánto trae cada ${f.unidadVenta}` }
-    if (f.margenPct != null && margenMinimoPct != null && f.margenPct < margenMinimoPct) {
-      return { error: `${f.familia}: el margen de lista (${f.margenPct}%) es menor que el margen mínimo (${margenMinimoPct}%): no quedaría espacio para descuentos` }
-    }
-    if (!f.unidadVenta && f.contenido != null) return { error: `${f.familia}: indica la unidad de venta (por ejemplo, tira de 4 m)` }
+    const error = revisarFila(f)
+    if (error) return { error }
   }
+  // Todos los márgenes que puede tener un producto de la lista, para probar cada canal contra todos.
+  const margenesDeLista = [
+    ...clases.filter((c) => c.margenPct != null).map((c) => ({ nombre: clasesDb.find((x) => x.id === c.claseId)!.nombre, margenPct: c.margenPct! })),
+    ...excepciones.map((e) => ({ nombre: `${clasesDb.find((x) => x.id === e.claseId)!.nombre} con ${e.atributo} ${e.valor}`, margenPct: e.margenPct })),
+    ...filas.filter((f) => f.margenPct != null).map((f) => ({ nombre: f.familia, margenPct: f.margenPct! }))
+  ]
   const canalIds = datos.getAll('canalId')
   const descuentos = datos.getAll('canalDescuento')
   const todos = await db.canalVenta.findMany()
@@ -108,12 +169,12 @@ export async function guardarListaVenta(ventaId: string, _e: EstadoForm, datos: 
     if (canales.some((c) => c.canalId === canal.id)) return { error: `El canal ${canal.nombre} está dos veces` }
     const nombre = canal.nombre
     if (descuentoPct == null || descuentoPct < 0 || descuentoPct >= 100) return { error: `Canal ${nombre}: el descuento debe estar entre 0 y 99%` }
-    // El descuento de un canal no puede cruzar el margen mínimo en ninguna familia.
-    for (const f of filas) {
-      if (f.margenPct == null || margenMinimoPct == null) continue
+    // El descuento de un canal no puede cruzar el margen mínimo en ningún producto.
+    for (const f of margenesDeLista) {
+      if (margenMinimoPct == null) continue
       const queda = margenConDescuento(f.margenPct, descuentoPct)
       if (queda < margenMinimoPct) {
-        return { error: `Canal ${nombre}: con ${descuentoPct}% de descuento, ${f.familia} queda con ${queda.toLocaleString('es-CL')}% de margen, bajo el mínimo de ${margenMinimoPct}%` }
+        return { error: `Canal ${nombre}: con ${descuentoPct}% de descuento, ${f.nombre} queda con ${queda.toLocaleString('es-CL')}% de margen, bajo el mínimo de ${margenMinimoPct}%` }
       }
     }
     canales.push({ canalId: canal.id, descuentoPct, posicion: canales.length })
@@ -134,7 +195,21 @@ export async function guardarListaVenta(ventaId: string, _e: EstadoForm, datos: 
         validezDias: (() => { const d = numero(datos.get('validezDias')); return d == null ? null : Math.round(d) })()
       }
     }),
-    ...filas.map((f) => db.listaVentaFamilia.update({ where: { listaVentaId_familia: { listaVentaId: ventaId, familia: f.familia } }, data: f }))
+    ...clases.map((c) =>
+      db.listaVentaClase.upsert({
+        where: { listaVentaId_claseId: { listaVentaId: ventaId, claseId: c.claseId } },
+        create: { ...c, listaVentaId: ventaId },
+        update: { margenPct: c.margenPct, unidadVenta: c.unidadVenta, contenido: c.contenido }
+      })
+    ),
+    db.listaVentaExcepcion.deleteMany({ where: { listaVentaId: ventaId } }),
+    ...excepciones.map((e) => db.listaVentaExcepcion.create({ data: { ...e, listaVentaId: ventaId } })),
+    ...filas.map((f) =>
+      db.listaVentaFamilia.update({
+        where: { listaVentaId_familia: { listaVentaId: ventaId, familia: f.familia } },
+        data: { margenPct: f.margenPct, unidadVenta: f.unidadVenta, contenido: f.contenido }
+      })
+    )
   ])
   revalidatePath(`/precios/venta/${ventaId}`)
   return { ok: 'Lista guardada' }

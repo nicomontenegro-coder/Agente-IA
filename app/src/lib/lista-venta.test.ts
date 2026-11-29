@@ -7,7 +7,7 @@
  * los ingresa Nico.
  */
 
-import { precioVenta, vigencia, familiasDe, filasDeVenta, pisoDeVenta, margenConDescuento, precioCanal, porSeccion, type ParametrosFamilia } from './lista-venta'
+import { porClase, precioVenta, vigencia, familiasDe, filasDeVenta, pisoDeVenta, margenConDescuento, precioCanal, porSeccion, type ParametrosFamilia } from './lista-venta'
 import { igual, grupo, terminar } from './prueba'
 
 const tubos: ParametrosFamilia = { factor: 1.45, margenPct: 35 }
@@ -46,13 +46,13 @@ const items = [
   { familia: 'Fittings PPR', descripcion: 'Codo 90°', especificacion: '20', unidad: 'pieza', precio: 0.039 }
 ]
 const general = { factor: 1.45, tipoCambio: 950 }
-const porMetro = filasDeVenta(items, general, [{ familia: 'Tubería PPR', margenPct: 35, unidadVenta: null, contenido: null }])
+const porMetro = filasDeVenta(items, general, { clases: [], excepciones: [], familias: [{ familia: 'Tubería PPR', margenPct: 35, unidadVenta: null, contenido: null }] })
 igual('sin unidad de venta, el tubo se vende por metro: 659', [porMetro[0].unidadVenta, porMetro[0].precioClp], ['m', 659])
 igual('la medida sin precio y la familia sin margen quedan fuera', porMetro.map((f) => f.especificacion), ['20×2.8'])
-const porTira = filasDeVenta(items, general, [
+const porTira = filasDeVenta(items, general, { clases: [], excepciones: [], familias: [
   { familia: 'Tubería PPR', margenPct: 35, unidadVenta: 'tira de 4 m', contenido: 4 },
   { familia: 'Fittings PPR', margenPct: 40, unidadVenta: null, contenido: null }
-])
+] })
 igual('por tira de 4 m: el FOB de la tira es 0,311 × 4 = 1,244', porTira[0].fobVenta, 1.244)
 igual('landed de la tira: 1,244 × 1,45 × 950 = 1.714 pesos', Math.round(porTira[0].landedClp), 1714)
 igual('precio de la tira con 35% de margen: 2.636', [porTira[0].unidadVenta, porTira[0].precioClp], ['tira de 4 m', 2636])
@@ -82,9 +82,36 @@ const conPn = filasDeVenta(
     { familia: 'Tubería PPR', descripcion: 'Tubo PPR', especificacion: '25×3.5', unidad: 'm', precio: 0.496 }
   ],
   { factor: 1.22, tipoCambio: 1050 },
-  [{ familia: 'Tubería PPR', margenPct: 65, unidadVenta: 'tira de 4 m', contenido: 4 }]
+  { clases: [], excepciones: [], familias: [{ familia: 'Tubería PPR', margenPct: 65, unidadVenta: 'tira de 4 m', contenido: 4 }] }
 )
-igual('los tubos se agrupan por PN, en orden de aparición', porSeccion(conPn).map((g) => [g.seccion, g.filas.length]), [['Tubería PPR · PN16 (DIN 8077)', 2], ['Tubería PPR · PN20 (DIN 8077)', 1]])
+igual('sin enlazar, los tubos se agrupan por PN y se marcan sin clasificar', porSeccion(conPn).map((g) => [g.seccion, g.filas.length]), [['Sin clasificar · Tubería PPR · PN16 (DIN 8077)', 2], ['Sin clasificar · Tubería PPR · PN20 (DIN 8077)', 1]])
 igual('con los parámetros de la planilla, la tira 20×2.8 da $4.553 como en el Excel', conPn[0].precioClp, 4553)
+
+grupo('Por clase, con excepciones (productos enlazados)')
+const tuboPN16 = { familia: 'Tubería PPR', descripcion: 'Tubo PPR', especificacion: '20×2.8', unidad: 'm', precio: 0.311, producto: { nombre: 'Tubo PPR desnudo 20×2,8 PN16', modelo: 'Tubo PPR desnudo PN16', claseId: 'tubo', atributos: { dn: 20, espesor: 2.8 } } }
+const codo = { familia: 'Fittings PPR', descripcion: 'Codo 90°', especificacion: '20', unidad: 'pieza', precio: 0.039, producto: { nombre: 'Codo 90° PPR 20', modelo: 'Codo 90° PPR', claseId: 'fitting', atributos: { tipo: 'codo 90°', dn: 20 } } }
+const terminalBronce = { familia: 'Fittings metálicos', descripcion: 'Adaptador hembra', especificacion: '20×1/2', unidad: 'pieza', precio: 0.9, producto: { nombre: 'Terminal PPR hembra inserto bronce 20×1/2"', modelo: 'Terminal PPR hembra inserto bronce', claseId: 'fitting', atributos: { tipo: 'terminal', inserto: 'bronce' } } }
+const valvula = { familia: 'Válvulas', descripcion: 'Llave de paso', especificacion: '20', unidad: 'pieza', precio: 1.2, producto: null }
+const reglas = {
+  clases: [
+    { claseId: 'tubo', margenPct: 65, unidadVenta: 'tira de 4 m', contenido: 4 },
+    { claseId: 'fitting', margenPct: 65, unidadVenta: null, contenido: null }
+  ],
+  excepciones: [{ claseId: 'fitting', atributo: 'inserto', valor: 'bronce', margenPct: 55 }],
+  familias: [{ familia: 'Válvulas', margenPct: 50, unidadVenta: null, contenido: null }]
+}
+const f = filasDeVenta([tuboPN16, codo, terminalBronce, valvula], { factor: 1.22, tipoCambio: 1050 }, reglas)
+igual('el tubo se vende por tira según su clase: $4.553, como la planilla', [f[0].unidadVenta, f[0].precioClp, f[0].origen], ['tira de 4 m', 4553, 'clase'])
+igual('se agrupa por modelo y la medida sale del nombre', [f[1].seccion, f[1].medidaVenta], ['Codo 90° PPR', '20'])
+igual('la medida del tubo sale del nombre aunque el PN vaya al final', f[0].medidaVenta, '20×2,8')
+igual('el terminal con inserto de bronce toma la excepción de margen', [f[2].margenPct, f[2].origen], [55, 'excepción: inserto = bronce'])
+igual('la válvula sin enlazar se vende por la familia del proveedor, marcada', [f[3].seccion, f[3].origen], ['Sin clasificar · Válvulas', 'familia del proveedor'])
+igual('una clase sin reglas en la lista no se ofrece', filasDeVenta([codo], { factor: 1.22, tipoCambio: 1050 }, { ...reglas, clases: [] }).length, 0)
+
+grupo('El documento para clientes, por clase y modelo')
+const doc = porClase(f, [{ id: 'tubo', nombre: 'Tubo' }, { id: 'fitting', nombre: 'Fitting' }])
+igual('primero las clases, al final lo no enlazado', doc.map((g) => g.clase), ['Tubo', 'Fitting', 'Otros productos'])
+igual('dentro de la clase, una sección por modelo', doc[1].secciones.map((x) => x.seccion), ['Codo 90° PPR', 'Terminal PPR hembra inserto bronce'])
+igual('el cliente no lee «sin clasificar»: ve la familia del proveedor', doc[2].secciones[0].seccion, 'Válvulas')
 
 terminar()

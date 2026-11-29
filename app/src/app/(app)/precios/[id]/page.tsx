@@ -9,6 +9,7 @@ import { pnDe } from '@/lib/normas-ppr'
 import { crearListaVenta } from '@/app/acciones/precios'
 import { enviarMensaje, aprobarPropuesta, descartarPropuesta } from '@/app/acciones/asistente'
 import FormAccion from '@/componentes/form-accion'
+import TextoIa from '@/componentes/texto-ia'
 import TablaInteractiva from '@/componentes/tabla-interactiva'
 import { contextoLista } from '@/lib/asistente'
 import { hayLectorIa } from '@/lib/leer-cotizacion'
@@ -73,7 +74,7 @@ export default async function PaginaLista({ params }: { params: Promise<{ id: st
             <div className="space-y-2 max-h-96 overflow-y-auto">
               {mensajes.map((m) => (
                 <div key={m.id} className={`text-sm rounded-lg px-3 py-2 whitespace-pre-wrap ${m.rol === 'USUARIO' ? 'bg-[var(--acento-suave)] ml-8' : 'bg-[var(--panel-alt)] mr-8'}`}>
-                  {m.texto}
+                  {m.rol === 'USUARIO' ? m.texto : <TextoIa texto={m.texto} />}
                 </div>
               ))}
             </div>

@@ -49,6 +49,8 @@ model Clase {
   atributos ClaseAtributo[]
   productos Producto[]
   sinonimos ClaseSinonimo[]
+  ventas    ListaVentaClase[]
+  excepcionesVenta ListaVentaExcepcion[]
 
   @@unique([familiaId, nombre])
 }
@@ -422,8 +424,37 @@ model ListaVenta {
   creadoEn       DateTime     @default(now())
   actualizadoEn  DateTime     @updatedAt
 
-  familias ListaVentaFamilia[]
-  canales  ListaVentaCanal[]
+  familias    ListaVentaFamilia[]
+  canales     ListaVentaCanal[]
+  clases      ListaVentaClase[]
+  excepciones ListaVentaExcepcion[]
+}
+
+/// Cómo se vende una clase en esta lista: margen y unidad de venta (Tubo: tira de 4 m).
+model ListaVentaClase {
+  id           String     @id @default(cuid())
+  listaVentaId String
+  listaVenta   ListaVenta @relation(fields: [listaVentaId], references: [id], onDelete: Cascade)
+  claseId      String
+  clase        Clase      @relation(fields: [claseId], references: [id], onDelete: Cascade)
+  margenPct    Float?
+  unidadVenta  String?
+  contenido    Float?
+
+  @@unique([listaVentaId, claseId])
+}
+
+/// Otro margen para los productos de una clase con un atributo dado: Fitting con inserto = bronce.
+model ListaVentaExcepcion {
+  id           String     @id @default(cuid())
+  listaVentaId String
+  listaVenta   ListaVenta @relation(fields: [listaVentaId], references: [id], onDelete: Cascade)
+  claseId      String
+  clase        Clase      @relation(fields: [claseId], references: [id], onDelete: Cascade)
+  posicion     Int
+  atributo     String
+  valor        String
+  margenPct    Float
 }
 
 /// Un canal de venta con su descuento sobre el precio de lista: ferreterías
