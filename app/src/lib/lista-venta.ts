@@ -14,6 +14,7 @@
  * Funciones puras.
  */
 
+import { unidadDePresentacion } from './clases'
 import { seccionDe } from './normas-ppr'
 
 export interface ParametrosFamilia {
@@ -76,14 +77,13 @@ export interface ItemLista {
   producto?: ProductoEnlazado | null
 }
 
-/** Cómo se vende una clase (Tubo, Fitting): el margen y la unidad de venta. */
+/**
+ * El margen de una clase (Tubo, Fitting). La unidad de venta no va aquí: es
+ * del producto (tira de 4 m, rollo de 200 m) y no cambia de una lista a otra.
+ */
 export interface VentaClase {
   claseId: string
   margenPct: number | null
-  /** «tira de 4 m». Null: se vende en la unidad del proveedor. */
-  unidadVenta: string | null
-  /** Cuántas unidades del proveedor trae una unidad de venta: 4 metros por tira. */
-  contenido: number | null
 }
 
 /** Otro margen para los productos de una clase con un atributo dado: inserto = bronce. */
@@ -117,10 +117,23 @@ export function parametrosDe(i: ItemLista, reglas: ReglasVenta): { margenPct: nu
     const c = reglas.clases.find((x) => x.claseId === p.claseId)
     if (!c) return null
     const e = reglas.excepciones.find((x) => x.claseId === p.claseId && p.atributos[x.atributo] != null && normal(p.atributos[x.atributo]) === normal(x.valor))
-    return { margenPct: e ? e.margenPct : c.margenPct, unidadVenta: c.unidadVenta, contenido: c.contenido, origen: e ? `excepción: ${e.atributo} = ${e.valor}` : 'clase' }
+    const u = presentacionDe(i)
+    return { margenPct: e ? e.margenPct : c.margenPct, unidadVenta: u?.unidadVenta ?? null, contenido: u?.contenido ?? null, origen: e ? `excepción: ${e.atributo} = ${e.valor}` : 'clase' }
   }
   const f = reglas.familias.find((x) => x.familia === i.familia)
   return f ? { margenPct: f.margenPct, unidadVenta: f.unidadVenta, contenido: f.contenido, origen: 'familia del proveedor' } : null
+}
+
+const POR_METRO = /^(m|mt|mts|ml|metro|metros|meter|meters|metre|metres)\.?$/i
+
+/**
+ * Cómo se vende un ítem enlazado según la presentación de su producto (tira
+ * de 4 m, rollo de 200 m). La presentación está en metros: solo vale si el
+ * proveedor también cotiza por metro.
+ */
+export function presentacionDe(i: ItemLista): { unidadVenta: string; contenido: number } | null {
+  if (!i.producto?.claseId || !POR_METRO.test(i.unidad.trim())) return null
+  return unidadDePresentacion(i.producto.atributos)
 }
 
 /**
@@ -129,8 +142,8 @@ export function parametrosDe(i: ItemLista, reglas: ReglasVenta): { margenPct: nu
  * distintos del mismo producto.
  *
  * El factor y el tipo de cambio son uno para toda la lista. Lo enlazado a un
- * producto GESI se vende según su clase (con excepciones por atributo) y se
- * agrupa por modelo; lo que no está enlazado, según la familia del proveedor,
+ * producto GESI toma el margen de su clase (con excepciones por atributo) y
+ * la unidad de venta de su presentación, y se agrupa por modelo; lo que no está enlazado, según la familia del proveedor,
  * marcado «sin clasificar». El tubo se cotiza por metro y se vende por tira:
  * el costo de la tira es el del metro por 4, y el margen va encima.
  */

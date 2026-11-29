@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { TIPOS_CERTIFICADO } from '@/lib/proveedores'
 import { validarProximoNumero } from '@/lib/codigos'
+import { validarAtributos } from '@/lib/clases'
 import { ultimoNumero } from '@/lib/compras-db'
 import type { EstadoForm } from './compras'
 
@@ -119,4 +120,36 @@ export async function guardarNumeracion(_e: EstadoForm, datos: FormData): Promis
   await db.correlativo.upsert({ where: { tipo: 'orden' }, create: { tipo: 'orden', ultimo: proximo! - 1 }, update: { ultimo: proximo! - 1 } })
   revalidatePath('/ajustes')
   return { ok: `La próxima OC será GESI-OC${proximo}` }
+}
+
+/**
+ * La presentación de los tubos (tira o rollo, y su largo): decide la unidad
+ * de venta en todas las listas. Se guarda como atributo del producto, igual
+ * que el diámetro, y se valida con las reglas de la clase.
+ */
+export async function guardarPresentaciones(_e: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const ids = datos.getAll('productoId').map(String)
+  const presentaciones = datos.getAll('presentacion').map((v) => texto(v))
+  const largos = datos.getAll('largo').map((v) => texto(v))
+  const productos = await db.producto.findMany({ where: { id: { in: ids } }, include: { clase: { include: { atributos: true } } } })
+  const cambios: { id: string; atributos: string }[] = []
+  for (let k = 0; k < ids.length; k++) {
+    const p = productos.find((x) => x.id === ids[k])
+    if (!p) return { error: 'Uno de los productos ya no existe: recarga la página' }
+    const presentacion = presentaciones[k] ?? null
+    const largoTexto = largos[k] ?? null
+    const largo = largoTexto == null ? null : Number(largoTexto.replace(',', '.'))
+    if (presentacion && !(largo != null && largo > 0)) return { error: `${p.nombre}: indica cuántos metros trae cada ${presentacion}` }
+    if (!presentacion && largo != null) return { error: `${p.nombre}: indica si viene en tira o en rollo` }
+    const valores = { ...(p.atributos ? JSON.parse(p.atributos) : {}) } as Record<string, string | number | null>
+    delete valores.presentacion
+    delete valores.largo
+    if (presentacion) Object.assign(valores, { presentacion, largo })
+    const problemas = p.clase ? validarAtributos(p.clase.atributos, valores) : []
+    if (problemas.length) return { error: `${p.nombre}: ${problemas.join(', ')}` }
+    cambios.push({ id: p.id, atributos: JSON.stringify(valores) })
+  }
+  await db.$transaction(cambios.map((c) => db.producto.update({ where: { id: c.id }, data: { atributos: c.atributos } })))
+  revalidatePath('/productos')
+  return { ok: 'Presentaciones guardadas' }
 }

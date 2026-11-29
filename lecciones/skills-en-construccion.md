@@ -49,7 +49,8 @@ Cada regla dice de qué error salió: así se entiende por qué existe.
 | Al cliente nunca se le muestran costos, factores ni márgenes. | Regla de Importa. |
 | Los márgenes no se restan: con 65% de lista y 35% mínimo, el descuento máximo es 1 − 0,35 ÷ 0,65 = 46,2%, no 30%. Lo calcula la app. | Preventa Lvzhou: lista a 65% y descuentos hasta un piso de 35%. |
 | El tubo se cotiza por metro y se vende por tira de 4 m: el costo de la tira es el del metro × 4, y el margen va encima. | Lista de Lvzhou: el «precio de venta» por metro no servía para el cliente. |
-| El margen y la unidad de venta se fijan por **clase** de la base de productos (Tubo, Fitting), no por la familia que inventó el proveedor. Un atributo puede tener su propio margen (inserto de bronce). | Las familias de Lvzhou mezclaban PPR con metálicos; la clase es la misma para todos los proveedores. |
+| La unidad de venta es la **presentación del producto** (tira de 4 m, rollo de 200 m), no un parámetro de la lista. Solo se aplica si el proveedor cotiza por metro. | El PE-RT es de la misma clase que el PPR y viene en rollo: una unidad por clase lo vendía en tiras. |
+| El margen se fija por **clase** de la base de productos (Tubo, Fitting), no por la familia que inventó el proveedor. Un atributo puede tener su propio margen (inserto de bronce). | Las familias de Lvzhou mezclaban PPR con metálicos; la clase es la misma para todos los proveedores. |
 | El descuento de un canal se prueba contra **todos** los márgenes de la lista, excepciones incluidas. | Ferreterías −32% dejaba el terminal de bronce (55%) en 33,8%, bajo el piso de 35%. |
 | El documento para clientes se ordena como la base: clase › modelo › medida. Lo no enlazado va al final, por familia del proveedor, sin decir «sin clasificar». | Preventa Lvzhou. |
 

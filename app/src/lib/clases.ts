@@ -110,7 +110,37 @@ export interface Propuesta {
   atributos: Atributos
 }
 
-const material = (i: ItemProveedor) => (/PPR/i.test(`${i.familia} ${i.descripcion} ${i.grupo ?? ''}`) ? 'PPR' : null)
+const material = (i: ItemProveedor) => {
+  const t = `${i.familia} ${i.descripcion} ${i.grupo ?? ''}`
+  return /PE-?RT/i.test(t) ? 'PE-RT' : /PPR/i.test(t) ? 'PPR' : null
+}
+
+/**
+ * Cómo viene un tubo: en tira o en rollo, y de cuántos metros. Es lo que el
+ * cliente compra, así que decide la unidad de venta. Es una propuesta para
+ * los productos nuevos; cada producto se corrige en Productos.
+ * - PPR: tira de 4 m (DIN 8077, el formato del mercado chileno).
+ * - PE-RT para piso radiante: rollo de 200 m en 16 mm y de 100 m en 20 mm;
+ *   el preaislado, rollo de 50 m. Son los formatos más comunes en Chile y en
+ *   los catálogos europeos; Lvzhou no los informa: confirmar en su packing list.
+ */
+export function presentacionTipica(material: string, aislacion: string, dn: number): { presentacion: string; largo: number } | null {
+  if (material === 'PPR') return { presentacion: 'tira', largo: 4 }
+  if (material === 'PE-RT') {
+    if (aislacion === 'preaislado') return { presentacion: 'rollo', largo: 50 }
+    if (dn === 16) return { presentacion: 'rollo', largo: 200 }
+    if (dn === 20) return { presentacion: 'rollo', largo: 100 }
+  }
+  return null
+}
+
+/** La unidad de venta según la presentación: «tira de 4 m», «rollo de 200 m». */
+export function unidadDePresentacion(atributos: Record<string, string | number | null>): { unidadVenta: string; contenido: number } | null {
+  const p = atributos.presentacion
+  const largo = Number(atributos.largo)
+  if (!p || !(largo > 0)) return null
+  return { unidadVenta: `${p} de ${String(largo).replace('.', ',')} m`, contenido: largo }
+}
 
 /** El tipo de fitting según los sinónimos (en orden de prioridad). Vacío si es algo que no es fitting. */
 export function tipoDe(texto: string, sinonimos: Sinonimo[]): string | null {
@@ -125,22 +155,35 @@ export function tipoDe(texto: string, sinonimos: Sinonimo[]): string | null {
  * clasificar (null) y se revisa a mano: no se adivina.
  */
 export function proponerProducto(i: ItemProveedor, sinonimos: Sinonimo[] = SINONIMOS_BASE): Propuesta | null {
-  if (material(i) !== 'PPR') return null
+  const mat = material(i)
+  if (!mat) return null
   const texto = `${i.descripcion} ${i.grupo ?? ''}`
-  const tipo = tipoDe(texto, sinonimos)
-  if (tipo === '') return null
+  // El tubo va primero: «PE-RT» excluye los accesorios de piso radiante como fittings, no el tubo.
   const m = leerMedida(i.especificacion)
   if (m && /m(etro|eter)?s?$/i.test(i.unidad.trim()) && /tub|pipe/i.test(texto)) {
-    const pn = pnDe(i.especificacion)?.replace(/\s*\(.*\)$/, '')
+    // La DIN 8077 es de PPR: el PE-RT no lleva ese PN.
+    const pn = mat === 'PPR' ? pnDe(i.especificacion)?.replace(/\s*\(.*\)$/, '') : null
     const aislacion = /preaisl|aislad|insulat|BWG/i.test(texto) ? 'preaislado' : 'desnudo'
+    // Sin decimales agregados: el nombre es la llave contra duplicados y los tubos ya creados dicen «90×15».
     const esp = String(m.espesor).replace('.', ',')
+    const presentacion = presentacionTipica(mat, aislacion, m.diametro)
     return {
       clase: 'Tubo',
-      modelo: `Tubo PPR ${aislacion}${pn ? ` ${pn}` : ''}`,
-      nombre: `Tubo PPR ${aislacion} ${m.diametro}×${esp}${pn ? ` ${pn}` : ''}`,
-      atributos: { material: 'PPR', union: 'termofusión', dn: m.diametro, espesor: m.espesor, aislacion }
+      modelo: `Tubo ${mat} ${aislacion}${pn ? ` ${pn}` : ''}`,
+      nombre: `Tubo ${mat} ${aislacion} ${m.diametro}×${esp}${pn ? ` ${pn}` : ''}`,
+      atributos: {
+        material: mat,
+        union: mat === 'PPR' ? 'termofusión' : 'compresión',
+        dn: m.diametro,
+        espesor: m.espesor,
+        aislacion,
+        ...(presentacion ?? {})
+      }
     }
   }
+  if (mat !== 'PPR') return null
+  const tipo = tipoDe(texto, sinonimos)
+  if (tipo === '') return null
   if (!tipo) return null
   // Medidas: «20», «25×20» (dos diámetros) o «20×1/2» (diámetro y rosca en pulgadas).
   const medidas = i.especificacion?.match(/^\s*(\d+)\s*(?:[×xX*]\s*(\d+(?:\/\d+)?(?:[.,]\d+)?)\s*"?)?\s*$/)

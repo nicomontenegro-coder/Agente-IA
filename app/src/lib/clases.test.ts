@@ -5,7 +5,7 @@
  * Casos reales: ítems de la lista de precios de Lvzhou (05-11-2026).
  */
 
-import { proponerProducto, validarAtributos, nombresRepetidos, type DefAtributo } from './clases'
+import { unidadDePresentacion, proponerProducto, validarAtributos, nombresRepetidos, type DefAtributo } from './clases'
 import { igual, grupo, terminar } from './prueba'
 
 const item = (familia: string, descripcion: string, grupo: string | null, especificacion: string, unidad: string) => ({ familia, descripcion, grupo, especificacion, unidad })
@@ -13,7 +13,7 @@ const item = (familia: string, descripcion: string, grupo: string | null, especi
 grupo('Reconocer el producto GESI de un ítem del proveedor')
 igual('tubo 20×2.8 por metro: Tubo PPR desnudo PN16', proponerProducto(item('Tubería PPR', 'Tubo PPR', 'PPR cold & hot water pipe', '20×2.8', 'm')), {
   clase: 'Tubo', modelo: 'Tubo PPR desnudo PN16', nombre: 'Tubo PPR desnudo 20×2,8 PN16',
-  atributos: { material: 'PPR', union: 'termofusión', dn: 20, espesor: 2.8, aislacion: 'desnudo' }
+  atributos: { material: 'PPR', union: 'termofusión', dn: 20, espesor: 2.8, aislacion: 'desnudo', presentacion: 'tira', largo: 4 }
 })
 igual('tubo 20×2.3 (serie S4): sin PN en el nombre, no se inventa', proponerProducto(item('Tubería PPR', 'Tubo PPR', null, '20×2.3', 'm'))?.nombre, 'Tubo PPR desnudo 20×2,3')
 igual('preaislado BWG', proponerProducto(item('Tubería PPR', 'Tubo PPR preaislado', 'BWG', '25×3.5', 'm'))?.modelo, 'Tubo PPR preaislado PN16')
@@ -44,7 +44,16 @@ igual('las válvulas no son fittings: quedan sin clasificar', [nombre('Válvula 
 igual('«tee de bajada» (downstream cock) es una llave: sin clasificar', nombre('Tee de bajada', 'Downstream cock', '25'), null)
 igual('la abrazadera no es un fitting', nombre('Abrazadera U', 'U clamp', '20'), null)
 igual('el tubo preaislado se reconoce como tubo', proponerProducto(item('Tubería PPR', 'Tubo PPR aislado', 'PPR Insulate pipe', '20x2.8', 'm'))?.nombre, 'Tubo PPR preaislado 20×2,8 PN16')
-igual('el PE-RT no es PPR', proponerProducto(item('Tubería PE-RT', 'Tubo PE-RT calefacción por piso', 'PERT Underfloor', '16x2.0', 'm')), null)
+igual(
+  'el PE-RT de piso radiante es un tubo, sin PN de la DIN 8077 (que es de PPR), en rollo de 200 m',
+  proponerProducto(item('Tubería PE-RT', 'Tubo PE-RT calefacción por piso', 'PERT Underfloor', '16x2.0', 'm')),
+  { clase: 'Tubo', modelo: 'Tubo PE-RT desnudo', nombre: 'Tubo PE-RT desnudo 16×2', atributos: { material: 'PE-RT', union: 'compresión', dn: 16, espesor: 2, aislacion: 'desnudo', presentacion: 'rollo', largo: 200 } }
+)
+igual('el PE-RT de 20 mm va en rollo de 100 m', proponerProducto(item('Tubería PE-RT', 'Tubo PE-RT calefacción por piso', 'PERT Underfloor', '20x2.0', 'm'))?.atributos.largo, 100)
+igual('el PE-RT preaislado va en rollo de 50 m', proponerProducto(item('Tubería PE-RT', 'Tubo PE-RT aislado', 'PERT Insulate Pipe', '16x2.0', 'm'))?.atributos.largo, 50)
+igual('el tubo PPR, preaislado o no, va en tira de 4 m', [proponerProducto(item('Tubería PPR', 'Tubo PPR', 'PPR cold & hot water pipe', '20×2.8', 'm'))?.atributos.presentacion, proponerProducto(item('Tubería PPR', 'Tubo PPR aislado', 'PPR Insulate pipe', '20x2.8', 'm'))?.atributos.largo], ['tira', 4])
+igual('el colector de piso radiante no es un tubo ni un fitting PPR', proponerProducto(item('Fittings metálicos', 'Colector (manifold)', 'Manifold', '16', 'pieza')), null)
+igual('la unidad de venta sale de la presentación', [unidadDePresentacion({ presentacion: 'tira', largo: 4 }), unidadDePresentacion({ presentacion: 'rollo', largo: 200 }), unidadDePresentacion({})], [{ unidadVenta: 'tira de 4 m', contenido: 4 }, { unidadVenta: 'rollo de 200 m', contenido: 200 }, null])
 
 grupo('Dos ítems del proveedor en el mismo producto')
 const dos = [proponerProducto(item('Fittings PPR', 'Tee de bajada', 'Tee', '25', 'pieza')), proponerProducto(item('Fittings PPR', 'Tee igual', 'Equal tee', '25', 'pieza'))]

@@ -107,3 +107,13 @@ de gestiones que no existía.
 - **Documento para clientes:** clase › modelo › medida, y al final «Otros productos». El PN lleva su norma.
 - Las listas ya creadas se pasaron solas: Tubería PPR → Tubo, Fittings PPR → Fitting, y si los metálicos tenían
   otro margen, quedó como excepción de inserto de bronce y de acero inoxidable.
+
+## 2026-11-29 — La unidad de venta es del producto
+
+- **Cómo viene un tubo (tira o rollo, y cuántos metros) es un dato del producto**, como en SAP las unidades
+  alternativas del maestro de materiales. No cambia de una lista a otra, así que salió de la lista de venta: ahí
+  queda solo el margen por clase. Se corrige en Productos › «Presentación de los tubos».
+- **PPR: tira de 4 m. PE-RT de piso radiante: rollo** de 200 m en 16 mm, 100 m en 20 mm y 50 m el preaislado.
+  Lvzhou no lo informa en su lista; son los formatos más comunes del mercado chileno (Sodimac, Cosmoplas,
+  distribuidores de losa radiante) y de los catálogos europeos de tubo preaislado. Confirmar con el packing list.
+- **El PE-RT se reconoce como Tubo** (material PE-RT, unión por compresión) y no lleva PN de la DIN 8077, que es de PPR.

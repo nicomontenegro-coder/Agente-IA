@@ -88,14 +88,15 @@ igual('sin enlazar, los tubos se agrupan por PN y se marcan sin clasificar', por
 igual('con los parámetros de la planilla, la tira 20×2.8 da $4.553 como en el Excel', conPn[0].precioClp, 4553)
 
 grupo('Por clase, con excepciones (productos enlazados)')
-const tuboPN16 = { familia: 'Tubería PPR', descripcion: 'Tubo PPR', especificacion: '20×2.8', unidad: 'm', precio: 0.311, producto: { nombre: 'Tubo PPR desnudo 20×2,8 PN16', modelo: 'Tubo PPR desnudo PN16', claseId: 'tubo', atributos: { dn: 20, espesor: 2.8 } } }
+const tuboPN16 = { familia: 'Tubería PPR', descripcion: 'Tubo PPR', especificacion: '20×2.8', unidad: 'm', precio: 0.311, producto: { nombre: 'Tubo PPR desnudo 20×2,8 PN16', modelo: 'Tubo PPR desnudo PN16', claseId: 'tubo', atributos: { dn: 20, espesor: 2.8, presentacion: 'tira', largo: 4 } } }
+const pert = { familia: 'Tubería PE-RT', descripcion: 'Tubo PE-RT calefacción por piso', especificacion: '16x2.0', unidad: 'm', precio: 0.19, producto: { nombre: 'Tubo PE-RT desnudo 16×2', modelo: 'Tubo PE-RT desnudo', claseId: 'tubo', atributos: { material: 'PE-RT', dn: 16, presentacion: 'rollo', largo: 200 } } }
 const codo = { familia: 'Fittings PPR', descripcion: 'Codo 90°', especificacion: '20', unidad: 'pieza', precio: 0.039, producto: { nombre: 'Codo 90° PPR 20', modelo: 'Codo 90° PPR', claseId: 'fitting', atributos: { tipo: 'codo 90°', dn: 20 } } }
 const terminalBronce = { familia: 'Fittings metálicos', descripcion: 'Adaptador hembra', especificacion: '20×1/2', unidad: 'pieza', precio: 0.9, producto: { nombre: 'Terminal PPR hembra inserto bronce 20×1/2"', modelo: 'Terminal PPR hembra inserto bronce', claseId: 'fitting', atributos: { tipo: 'terminal', inserto: 'bronce' } } }
 const valvula = { familia: 'Válvulas', descripcion: 'Llave de paso', especificacion: '20', unidad: 'pieza', precio: 1.2, producto: null }
 const reglas = {
   clases: [
-    { claseId: 'tubo', margenPct: 65, unidadVenta: 'tira de 4 m', contenido: 4 },
-    { claseId: 'fitting', margenPct: 65, unidadVenta: null, contenido: null }
+    { claseId: 'tubo', margenPct: 65 },
+    { claseId: 'fitting', margenPct: 65 }
   ],
   excepciones: [{ claseId: 'fitting', atributo: 'inserto', valor: 'bronce', margenPct: 55 }],
   familias: [{ familia: 'Válvulas', margenPct: 50, unidadVenta: null, contenido: null }]
@@ -106,6 +107,9 @@ igual('se agrupa por modelo y la medida sale del nombre', [f[1].seccion, f[1].me
 igual('la medida del tubo sale del nombre aunque el PN vaya al final', f[0].medidaVenta, '20×2,8')
 igual('el terminal con inserto de bronce toma la excepción de margen', [f[2].margenPct, f[2].origen], [55, 'excepción: inserto = bronce'])
 igual('la válvula sin enlazar se vende por la familia del proveedor, marcada', [f[3].seccion, f[3].origen], ['Sin clasificar · Válvulas', 'familia del proveedor'])
+const r = filasDeVenta([pert], { factor: 1.22, tipoCambio: 1050 }, reglas)[0]
+igual('el PE-RT, de la misma clase Tubo, se vende por rollo de 200 m: 0,19 × 200 × 1,22 × 1.050 ÷ 0,35', [r.unidadVenta, r.fobVenta, r.precioClp], ['rollo de 200 m', 38, 139080])
+igual('si el proveedor no cotiza por metro, la presentación en metros no se aplica', filasDeVenta([{ ...pert, unidad: 'pieza' }], { factor: 1.22, tipoCambio: 1050 }, reglas)[0].unidadVenta, 'pieza')
 igual('una clase sin reglas en la lista no se ofrece', filasDeVenta([codo], { factor: 1.22, tipoCambio: 1050 }, { ...reglas, clases: [] }).length, 0)
 
 grupo('El documento para clientes, por clase y modelo')

@@ -6,7 +6,7 @@ import FormAccion from '@/componentes/form-accion'
 import TablaInteractiva from '@/componentes/tabla-interactiva'
 import { db } from '@/lib/db'
 import { fecha, numero } from '@/lib/formato'
-import { vigencia, pisoDeVenta, precioCanal, margenConDescuento } from '@/lib/lista-venta'
+import { vigencia, presentacionDe, pisoDeVenta, precioCanal, margenConDescuento } from '@/lib/lista-venta'
 import { leerListaVenta } from '@/lib/lista-venta-db'
 import { guardarListaVenta } from '@/app/acciones/precios'
 
@@ -27,7 +27,7 @@ export default async function PaginaListaVenta({ params }: { params: Promise<{ i
   ])
   // Todas las clases de la base, en el orden de la lista y luego las que no tiene: una clase nueva aparece sin migrar nada.
   const clases = [
-    ...leida.clases.map((c) => ({ ...c.clase, venta: c as { margenPct: number | null; unidadVenta: string | null; contenido: number | null } | null })),
+    ...leida.clases.map((c) => ({ ...c.clase, venta: { margenPct: c.margenPct } as { margenPct: number | null } | null })),
     ...todasLasClases.filter((c) => !leida.clases.some((x) => x.claseId === c.id)).map((c) => ({ ...c, venta: null }))
   ]
   const enlazados = (claseId: string) => items.filter((i) => i.producto?.claseId === claseId)
@@ -87,41 +87,37 @@ export default async function PaginaListaVenta({ params }: { params: Promise<{ i
         </section>
 
         <section className="panel scroll-x">
-          <h2 className="font-semibold text-sm px-4 pt-3 pb-1">Margen y unidad de venta por clase</h2>
+          <h2 className="font-semibold text-sm px-4 pt-3 pb-1">Margen por clase</h2>
           <p className="px-4 pb-2 text-xs text-[var(--texto-tenue)]">
-            Para los productos enlazados a la base de productos. Margen sobre el precio de venta (65 da 65%). Si la clase no se vende en la unidad del proveedor, indica la unidad de venta y cuánto trae: tira de 4 m = 4 m. Sin margen, la clase no se ofrece.
+            Para los productos enlazados a la base de productos. Margen sobre el precio de venta (65 da 65%). Sin margen, la clase no se ofrece. La unidad de venta es la presentación de cada producto (tira de 4 m, rollo de 200 m) y se corrige en{' '}
+            <Link href="/productos" className="text-[var(--acento)] underline">
+              Productos
+            </Link>
+            .
           </p>
           <table className="tabla">
             <thead>
               <tr>
                 <th>Clase</th>
-                <th className="text-right">Margen %</th>
                 <th>Se vende por</th>
-                <th className="text-right">Trae</th>
+                <th className="text-right">Margen %</th>
               </tr>
             </thead>
             <tbody>
               {clases.map((c) => {
                 const suyos = enlazados(c.id)
-                const unidad = suyos[0]?.unidad ?? ''
+                // Cómo se vende, aunque la clase todavía no tenga margen: la presentación o la unidad del proveedor.
+                const ventas = [...new Set(suyos.map((i) => presentacionDe(i)?.unidadVenta ?? i.unidad))]
                 return (
                   <tr key={c.id}>
                     <td>
                       {c.nombre}
                       <input type="hidden" name="claseId" value={c.id} />
-                      <div className="text-xs text-[var(--texto-tenue)]">{suyos.length > 0 ? `${suyos.length} productos enlazados · proveedor cotiza por ${unidad}` : 'sin productos enlazados en esta lista'}</div>
+                      <div className="text-xs text-[var(--texto-tenue)]">{suyos.length > 0 ? `${suyos.length} productos enlazados` : 'sin productos enlazados en esta lista'}</div>
                     </td>
+                    <td className="text-sm">{ventas.join(' · ') || '—'}</td>
                     <td className="text-right">
                       <input name="claseMargen" className="campo num w-20 ml-auto" inputMode="decimal" defaultValue={fmt(c.venta?.margenPct)} placeholder="65" aria-label={`Margen de ${c.nombre}`} />
-                    </td>
-                    <td>
-                      <input name="claseUnidad" className="campo w-36" defaultValue={c.venta?.unidadVenta ?? ''} placeholder={unidad} aria-label={`Unidad de venta de ${c.nombre}`} />
-                    </td>
-                    <td className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <input name="claseContenido" className="campo num w-20" inputMode="decimal" defaultValue={fmt(c.venta?.contenido)} aria-label={`Cuánto trae cada unidad de venta de ${c.nombre}`} />
-                        <span className="text-sm text-[var(--texto-suave)]">{unidad}</span>
-                      </div>
                     </td>
                   </tr>
                 )

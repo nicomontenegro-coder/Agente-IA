@@ -95,20 +95,18 @@ export async function guardarListaVenta(ventaId: string, _e: EstadoForm, datos: 
     return null
   }
 
-  // Clases: el margen y la unidad de venta de lo enlazado a un producto GESI.
+  // Clases: el margen de lo enlazado a un producto GESI. La unidad de venta es la presentación de cada producto.
   const clasesDb = await db.clase.findMany({ include: { atributos: true } })
   const claseIds = datos.getAll('claseId')
   const cMargen = datos.getAll('claseMargen')
-  const cUnidad = datos.getAll('claseUnidad')
-  const cContenido = datos.getAll('claseContenido')
-  const clases: { claseId: string; margenPct: number | null; unidadVenta: string | null; contenido: number | null }[] = []
+  const clases: { claseId: string; margenPct: number | null }[] = []
   for (let k = 0; k < claseIds.length; k++) {
     const clase = clasesDb.find((c) => c.id === String(claseIds[k]))
     if (!clase) return { error: 'Una de las clases ya no existe: recarga la página' }
-    const f = leerFila(clase.nombre, cMargen[k] ?? null, cUnidad[k] ?? null, cContenido[k] ?? null)
+    const f = leerFila(clase.nombre, cMargen[k] ?? null, null, null)
     const error = revisarFila(f)
     if (error) return { error }
-    clases.push({ claseId: clase.id, margenPct: f.margenPct, unidadVenta: f.unidadVenta, contenido: f.contenido })
+    clases.push({ claseId: clase.id, margenPct: f.margenPct })
   }
 
   // Excepciones: otro margen para un atributo de la clase (inserto = bronce).
@@ -199,7 +197,7 @@ export async function guardarListaVenta(ventaId: string, _e: EstadoForm, datos: 
       db.listaVentaClase.upsert({
         where: { listaVentaId_claseId: { listaVentaId: ventaId, claseId: c.claseId } },
         create: { ...c, listaVentaId: ventaId },
-        update: { margenPct: c.margenPct, unidadVenta: c.unidadVenta, contenido: c.contenido }
+        update: { margenPct: c.margenPct }
       })
     ),
     db.listaVentaExcepcion.deleteMany({ where: { listaVentaId: ventaId } }),

@@ -45,7 +45,7 @@ export async function leerListaVenta(id: string) {
   }
   const clases = [...v.clases].sort((a, b) => primera(a.claseId) - primera(b.claseId))
   const reglas: ReglasVenta = {
-    clases: clases.map((c) => ({ claseId: c.claseId, margenPct: c.margenPct, unidadVenta: c.unidadVenta, contenido: c.contenido })),
+    clases: clases.map((c) => ({ claseId: c.claseId, margenPct: c.margenPct })),
     excepciones: v.excepciones.map((e) => ({ claseId: e.claseId, atributo: e.atributo, valor: e.valor, margenPct: e.margenPct })),
     familias
   }

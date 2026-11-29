@@ -437,9 +437,8 @@ model ListaVentaClase {
   listaVenta   ListaVenta @relation(fields: [listaVentaId], references: [id], onDelete: Cascade)
   claseId      String
   clase        Clase      @relation(fields: [claseId], references: [id], onDelete: Cascade)
+  /// La unidad de venta no va aquí: es la presentación de cada producto (tira de 4 m, rollo de 200 m).
   margenPct    Float?
-  unidadVenta  String?
-  contenido    Float?
 
   @@unique([listaVentaId, claseId])
 }
