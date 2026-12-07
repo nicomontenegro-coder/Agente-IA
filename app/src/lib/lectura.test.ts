@@ -46,6 +46,22 @@ igual(
   revisarDesglose(ridge, { subtotal: 48352.16, gastos: 1400, total: 50000 }).problemas[0],
   'Subtotal 48.352,16 + gastos 1.400,00 = 49.752,16, pero el documento dice 50.000,00'
 )
+const xinghe: LineaDesglose[] = [
+  { descripcion: 'Beam and column, Q355B', unidad: 'Ton', cantidad: 20.5, precioUnitario: 782.31, monto: 16037.31 },
+  { descripcion: 'Roof panel 0.5mm', unidad: 'm2', cantidad: 759, precioUnitario: 3.48, monto: 2638.98 },
+  { descripcion: 'Wall panel 0.5mm', unidad: 'm2', cantidad: 900, precioUnitario: 3.48, monto: 3129.23 },
+  { descripcion: 'Self-drilling screw', unidad: 'pcs', cantidad: 6636, precioUnitario: 0.09, monto: 576.82 }
+]
+igual(
+  'Xinghe redondea el precio unitario a centavos: 759 × 3,48 no da 2.638,98, y no es un error',
+  revisarDesglose(xinghe, { subtotal: null, gastos: null, total: null }).problemas,
+  []
+)
+igual(
+  'pero un monto que no se explica por redondeo sí se avisa: 759 × 3,48 no da 2.600',
+  revisarDesglose([{ ...xinghe[1], monto: 2600 }], { subtotal: null, gastos: null, total: null }).problemas.length,
+  1
+)
 igual('sin desglose no hay nada que revisar', revisarDesglose([], { subtotal: null, gastos: null, total: 1000 }).problemas, [])
 
 grupo('Indicadores para comparar galpones')

@@ -31,7 +31,11 @@ export function revisarDesglose(
   lineas.forEach((l, i) => {
     if (l.cantidad == null || l.precioUnitario == null || l.monto == null) return
     const calculado = redondear(l.cantidad * l.precioUnitario)
-    if (!cerca(calculado, l.monto)) {
+    // El precio unitario impreso viene redondeado a centavos y el monto se calculó
+    // con el precio sin redondear (Xinghe cotiza en yuanes y divide por 6,5:
+    // 759 m² × 3,48 = 2.641,32, pero el documento dice 2.638,98 porque el precio
+    // real es 3,4769). Medio centavo por unidad es redondeo; más que eso, error.
+    if (Math.abs(calculado - l.monto) > Math.abs(l.cantidad) * 0.005 + 0.01) {
       const c = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 }).format(l.cantidad)
       problemas.push(`Ítem ${i + 1} (${l.descripcion}): ${c} × ${dos(l.precioUnitario).replace(/,00$/, '')} = ${dos(calculado)}, pero el documento dice ${dos(l.monto)}`)
     }
