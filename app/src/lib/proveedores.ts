@@ -119,3 +119,44 @@ export function avisoComparacion(cotizaciones: { moneda: string; incoterm: strin
   if (claves.size <= 1) return null
   return 'Las cotizaciones difieren en moneda, incoterm o lugar: los totales no son comparables directamente. Compara por landed cost.'
 }
+
+// ───────────────────────── Nombre corto ─────────────────────────
+
+// La razón social de un proveedor chino es «provincia o ciudad + marca +
+// rubro + forma legal». En una columna de comparación solo la marca
+// distingue: «QUANZHOU RIDGE STEEL STRUCTURE CO., LTD.» es Ridge.
+const LUGARES = new Set(
+  ('anhui beijing chongqing fujian gansu guangdong guangxi guizhou hainan hebei heilongjiang henan hubei hunan ' +
+    'jiangsu jiangxi jilin liaoning shandong shanghai shanxi shaanxi sichuan tianjin yunnan zhejiang ' +
+    'xiamen ningbo qingdao shenzhen guangzhou foshan dongguan wenzhou hangzhou suzhou wuxi quanzhou shenyang ' +
+    'dalian jinan zhengzhou wuhan changzhou nanjing taizhou yiwu jinhua weifang tangshan handan cangzhou anping ' +
+    'langfang baoding shijiazhuang hong kong china chinese').split(' ')
+)
+const RUBRO_Y_FORMA = new Set(
+  ('co ltd limited inc llc corp corporation company sa spa srl gmbh plc pte ' +
+    'steel structure structures international building buildings project projects pipe pipes technology tech ' +
+    'trading trade industrial industry industries group manufacturing manufacture materials material import export ' +
+    'imp exp development engineering construction new plastic plastics metal metals products product science ' +
+    'and the of supply supplies equipment machinery').split(' ')
+)
+
+const capitalizar = (p: string) => (p === p.toUpperCase() ? p.charAt(0) + p.slice(1).toLowerCase() : p)
+
+/** La marca dentro de la razón social, para encabezar columnas angostas. */
+export function apodo(nombre: string): string {
+  const palabras = nombre.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const marca = palabras.find((p) => !LUGARES.has(p.toLowerCase()) && !RUBRO_Y_FORMA.has(p.toLowerCase()))
+  return capitalizar(marca ?? palabras[0] ?? nombre)
+}
+
+/**
+ * El nombre con que se encabeza a cada proveedor: el corto que se escribió en
+ * su ficha, o la marca. Si dos quedan iguales, esos dos vuelven al nombre
+ * completo: un encabezado ambiguo es peor que uno ancho.
+ */
+export function nombresCortos(proveedores: { id: string; nombre: string; nombreCorto: string | null }[]): Map<string, string> {
+  const corto = proveedores.map((p) => ({ ...p, corto: p.nombreCorto?.trim() || apodo(p.nombre) }))
+  const veces = new Map<string, number>()
+  for (const p of corto) veces.set(p.corto.toLowerCase(), (veces.get(p.corto.toLowerCase()) ?? 0) + 1)
+  return new Map(corto.map((p) => [p.id, (veces.get(p.corto.toLowerCase()) ?? 0) > 1 ? p.nombre : p.corto]))
+}

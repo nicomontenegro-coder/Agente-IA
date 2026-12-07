@@ -9,6 +9,7 @@ import { db } from '@/lib/db'
 import { codigo } from '@/lib/codigos'
 import { ETIQUETA_ETAPA, ETAPAS_COMPRA, SIGUE_ETAPA } from '@/lib/compra'
 import { totalesOrden } from '@/lib/documentos'
+import { nombresCortos } from '@/lib/proveedores'
 import { numero, fecha, conUnidad } from '@/lib/formato'
 import { invitarProveedor, marcarDeclino, registrarPago, cambiarEtapa, guardarMedida, subirCotizacion, anularOrden } from '@/app/acciones/compras'
 import { hayLectorIa } from '@/lib/leer-cotizacion'
@@ -31,6 +32,7 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
     .map((p) => ({ ...p, afin: p.familias.some((f) => familias.has(f.familiaId)) }))
     .sort((a, b) => Number(b.afin) - Number(a.afin))
   const respondidas = c.invitaciones.filter((i) => i.cotizacion)
+  const corto = nombresCortos(c.invitaciones.map((i) => i.proveedor))
 
   return (
     <div className="space-y-5">
@@ -215,8 +217,8 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
               <tr>
                 <th>Producto</th>
                 {respondidas.map((i) => (
-                  <th key={i.id} className="text-right">
-                    {i.proveedor.nombre}
+                  <th key={i.id} className="text-right" title={i.proveedor.nombre}>
+                    {corto.get(i.proveedor.id)}
                   </th>
                 ))}
               </tr>
@@ -265,7 +267,7 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
                   <tr>
                     <td className="text-sm">
                       Acero
-                      <div className="text-xs text-[var(--texto-tenue)]">toneladas de su desglose</div>
+                      <div className="text-xs text-[var(--texto-tenue)]">toneladas de su desglose, sin pintura</div>
                     </td>
                     {respondidas.map((i) => (
                       <td key={i.id} className="text-right num">

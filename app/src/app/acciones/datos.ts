@@ -42,6 +42,7 @@ export async function guardarProveedor(id: string | null, _e: EstadoForm, datos:
   const lc = texto(datos.get('aceptaCartaCredito'))
   const data = {
     nombre,
+    nombreCorto: texto(datos.get('nombreCorto'))?.slice(0, 20) ?? null,
     pais: texto(datos.get('pais')),
     contacto: texto(datos.get('contacto')),
     email: texto(datos.get('email')),

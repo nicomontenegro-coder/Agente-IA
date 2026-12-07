@@ -3,7 +3,7 @@ export default function CamposProveedor({
   p,
   familias
 }: {
-  p?: { nombre: string; pais: string | null; contacto: string | null; email: string | null; telefono: string | null; canal: string; aceptaCartaCredito: boolean | null; notas: string | null; familias: string[] }
+  p?: { nombre: string; nombreCorto: string | null; pais: string | null; contacto: string | null; email: string | null; telefono: string | null; canal: string; aceptaCartaCredito: boolean | null; notas: string | null; familias: string[] }
   familias: { id: string; nombre: string }[]
 }) {
   const lc = p?.aceptaCartaCredito
@@ -13,6 +13,11 @@ export default function CamposProveedor({
         <label className="text-sm space-y-1">
           <span className="font-medium">Nombre</span>
           <input name="nombre" className="campo" required defaultValue={p?.nombre ?? ''} />
+        </label>
+        <label className="text-sm space-y-1">
+          <span className="font-medium">Nombre corto</span>
+          <input name="nombreCorto" className="campo" maxLength={20} defaultValue={p?.nombreCorto ?? ''} placeholder="Ridge" />
+          <span className="block text-xs text-[var(--texto-tenue)]">Encabeza las comparaciones. Vacío: la marca, sin ciudad ni rubro.</span>
         </label>
         <label className="text-sm space-y-1">
           <span className="font-medium">País</span>

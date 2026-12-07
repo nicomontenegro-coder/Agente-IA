@@ -3,7 +3,7 @@
  * Casos: Lvzhou (tubería, China), Ikon (cerco 3D, Turquía).
  */
 
-import { estadoInvitacion, evaluarProveedor, puntajeCertificados, totalCotizacion, avisoComparacion } from './proveedores'
+import { estadoInvitacion, evaluarProveedor, puntajeCertificados, totalCotizacion, avisoComparacion, apodo, nombresCortos } from './proveedores'
 import { igual, grupo, terminar } from './prueba'
 
 const dia = (s: string) => new Date(`${s}T12:00:00`)
@@ -57,6 +57,26 @@ igual(
   'FOB Ambarlı contra EXW Hebei: avisa',
   avisoComparacion([{ moneda: 'USD', incoterm: 'FOB', lugar: 'Ambarlı' }, { moneda: 'USD', incoterm: 'EXW', lugar: 'Hebei' }]),
   'Las cotizaciones difieren en moneda, incoterm o lugar: los totales no son comparables directamente. Compara por landed cost.'
+)
+
+grupo('Nombre corto para encabezar la comparación')
+igual('Ridge: se van la ciudad, el rubro y la forma legal', apodo('QUANZHOU RIDGE STEEL STRUCTURE CO., LTD.'), 'Ridge')
+igual('Xinghe: la provincia va antes de la marca', apodo('LIAONING XINGHE STEEL STRUCTURE CO., LTD.'), 'Xinghe')
+igual('Lanying: «International Building Projects» es rubro', apodo('SHENYANG LANYING INTERNATIONAL BUILDING PROJECTS CO., LTD.'), 'Lanying')
+igual('Lvzhou: un nombre escrito en minúsculas se respeta', apodo('Zhejiang Lvzhou Pipe Industry Co., Ltd.'), 'Lvzhou')
+igual('Ikon: un nombre que no es chino queda en su primera palabra', apodo('Ikon Yapı Malzemeleri'), 'Ikon')
+igual(
+  'el nombre corto escrito en la ficha manda sobre la marca deducida',
+  nombresCortos([{ id: 'a', nombre: 'LIAONING XINGHE STEEL STRUCTURE CO., LTD.', nombreCorto: 'Xinghe Dalian' }]).get('a'),
+  'Xinghe Dalian'
+)
+igual(
+  'dos proveedores con la misma marca vuelven a su nombre completo',
+  [...nombresCortos([
+    { id: 'a', nombre: 'Hebei Ridge Pipe Co., Ltd.', nombreCorto: null },
+    { id: 'b', nombre: 'QUANZHOU RIDGE STEEL STRUCTURE CO., LTD.', nombreCorto: null }
+  ]).values()],
+  ['Hebei Ridge Pipe Co., Ltd.', 'QUANZHOU RIDGE STEEL STRUCTURE CO., LTD.']
 )
 
 terminar()
