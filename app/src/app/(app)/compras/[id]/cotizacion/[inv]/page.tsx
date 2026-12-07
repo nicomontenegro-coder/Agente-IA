@@ -8,9 +8,10 @@ import { codigo } from '@/lib/codigos'
 import { INCOTERM_LABEL } from '@/lib/incoterms'
 import { fechaInput, conUnidad, numero } from '@/lib/formato'
 import { hayLectorIa, type LecturaCotizacion } from '@/lib/leer-cotizacion'
-import { revisarDesglose, cuadraConPedido, precioDeLinea, avisoUnidad, type LineaDesglose } from '@/lib/lectura'
+import { revisarDesglose, cuadraConPedido, precioDeLinea, avisoUnidad, holguraDeRedondeo, type LineaDesglose } from '@/lib/lectura'
+import { itemsSinMonto } from '@/lib/preguntas'
 import { totalCotizacion } from '@/lib/proveedores'
-import { registrarCotizacion, subirPdf, responderPregunta, convertirPrecio } from '@/app/acciones/compras'
+import { registrarCotizacion, subirPdf, responderPregunta, resolverItem, convertirPrecio } from '@/app/acciones/compras'
 
 export const dynamic = 'force-dynamic'
 
@@ -64,7 +65,10 @@ export default async function PaginaCotizacion({
     return p && p.precioUnitario != null ? avisoUnidad(unidad, p.unidad ?? null) : null
   }
   const avisosUnidad = c.lineas.map((l) => (precioLeido(l.id) ? avisoDeLinea(l.id, l.unidad) : null)).map((a, k) => (a ? `${c.lineas[k].descripcion}: ${a}` : null))
-  const problemas = [...revision.problemas, cuadraConPedido(totalLineas, documento.total, moneda), ...avisosUnidad].filter((x): x is string => !!x)
+  // Un precio unitario impreso a centavos tiene redondeo; un monto global dividido por la app, no.
+  const holgura = holguraDeRedondeo(c.lineas.map((l) => ({ cantidad: l.cantidad, porUnidad: leido ? precioLeido(l.id)?.precioUnitario != null : true })))
+  const sinMonto = leido ? itemsSinMonto(desglose) : []
+  const problemas = [...revision.problemas, cuadraConPedido(totalLineas, documento.total, moneda, holgura), ...avisosUnidad].filter((x): x is string => !!x)
   const archivo = lp?.archivo ?? cot?.archivo
   const archivoNombre = lp?.archivoNombre ?? cot?.archivoNombre
 
@@ -116,7 +120,7 @@ export default async function PaginaCotizacion({
               ))}
             </ul>
           )}
-          {leido && (leido.preguntas.length > 0 || c.lineas.some((l) => avisoDeLinea(l.id, l.unidad))) && (
+          {leido && (leido.preguntas.length > 0 || sinMonto.length > 0 || c.lineas.some((l) => avisoDeLinea(l.id, l.unidad))) && (
             <div className="space-y-3 border-t border-[var(--borde)] pt-3">
               <p className="text-sm font-medium">Preguntas</p>
               {c.lineas
@@ -134,6 +138,23 @@ export default async function PaginaCotizacion({
                     </label>
                   </FormAccion>
                 ))}
+              {sinMonto.map((x) => (
+                <FormAccion key={`item-${x.indice}`} accion={resolverItem.bind(null, c.id, i.id, lp.id, x.indice)} etiqueta="Responder" clase="space-y-2">
+                  <p className="text-sm">
+                    «{x.descripcion}» aparece con {numero(x.cantidad, x.cantidad % 1 ? 2 : 0)} × {numero(x.precioUnitario, 2)} pero sin monto, y el documento no lo suma. ¿Se incluye?
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <label className="flex items-center gap-1">
+                      <input type="radio" name="incluir" value="SI" />
+                      Sí: suma {moneda} {numero(x.monto, 2)} al subtotal y al total
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <input type="radio" name="incluir" value="NO" />
+                      No: queda fuera, para confirmar con el proveedor
+                    </label>
+                  </div>
+                </FormAccion>
+              ))}
               {leido.preguntas.map((q, k) => (
                 <FormAccion key={`${k}-${q.pregunta}`} accion={responderPregunta.bind(null, c.id, i.id, lp.id, k)} etiqueta="Responder" clase="space-y-2">
                   <p className="text-sm">{q.pregunta}</p>

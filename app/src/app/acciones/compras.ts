@@ -10,9 +10,9 @@ import { INCOTERM_LABEL } from '@/lib/incoterms'
 import { leerNumero } from '@/lib/numeros'
 import { guardarPdf, esPdf, MAXIMO_PDF } from '@/lib/archivos'
 import { hayLectorIa, leerCotizacion } from '@/lib/leer-cotizacion'
-import { revisarDesglose, cuadraConPedido, type LineaDesglose } from '@/lib/lectura'
+import { revisarDesglose, cuadraConPedido, holguraDeRedondeo, type LineaDesglose } from '@/lib/lectura'
 import { totalCotizacion } from '@/lib/proveedores'
-import { aplicarRespuesta, convertirUnidad } from '@/lib/preguntas'
+import { aplicarRespuesta, convertirUnidad, resolverItemSinMonto } from '@/lib/preguntas'
 import type { LecturaCotizacion } from '@/lib/lectura-esquema'
 
 export interface EstadoForm {
@@ -153,7 +153,7 @@ export async function registrarCotizacion(compraId: string, invitacionId: string
   // mano también tiene que cuadrar.
   const moneda = texto(datos.get('moneda')) ?? 'USD'
   const totalLineas = totalCotizacion(compra.lineas.map((l) => ({ compraLineaId: l.id, cantidad: l.cantidad, precioUnitario: precios.find((p) => p.compraLineaId === l.id)!.precioUnitario })))
-  const problemas = [...revisarDesglose(desglose, documento).problemas, cuadraConPedido(totalLineas, documento.total, moneda)].filter((x): x is string => !!x)
+  const problemas = [...revisarDesglose(desglose, documento).problemas, cuadraConPedido(totalLineas, documento.total, moneda, holguraDeRedondeo(compra.lineas.map((l) => ({ cantidad: l.cantidad, porUnidad: true }))))].filter((x): x is string => !!x)
   if (problemas.length && datos.get('aceptoDiferencias') !== 'on') {
     return { error: `Diferencias en los montos: ${problemas.join('. ')}. Corrige el dato o marca «Guardar con diferencias» si el error está en el documento del proveedor.` }
   }
@@ -295,6 +295,19 @@ export async function responderPregunta(compraId: string, invitacionId: string, 
   const valor = texto(datos.get('otro')) ?? texto(datos.get('valor'))
   if (!valor) return { error: 'Selecciona una opción o ingresa un valor' }
   const r = aplicarRespuesta(l.lectura, indice, valor)
+  if (!r.ok) return { error: r.error }
+  await db.lecturaPendiente.update({ where: { id: lecturaId }, data: { lectura: JSON.stringify(r.lectura) } })
+  redirect(`/compras/${compraId}/cotizacion/${invitacionId}?lectura=${lecturaId}`)
+}
+
+/** Un ítem del desglose sin monto: se incluye (y cuadra todo) o se deja fuera. */
+export async function resolverItem(compraId: string, invitacionId: string, lecturaId: string, indice: number, _e: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const l = await lecturaDe(lecturaId, invitacionId)
+  if (!l) return { error: 'La lectura ya no está disponible: vuelve a leer el PDF' }
+  const decision = texto(datos.get('incluir'))
+  if (decision !== 'SI' && decision !== 'NO') return { error: 'Selecciona si se incluye o no' }
+  const lineas = await db.compraLinea.findMany({ where: { compraId } })
+  const r = resolverItemSinMonto(l.lectura, indice, decision === 'SI', Object.fromEntries(lineas.map((x) => [x.id, x.cantidad])))
   if (!r.ok) return { error: r.error }
   await db.lecturaPendiente.update({ where: { id: lecturaId }, data: { lectura: JSON.stringify(r.lectura) } })
   redirect(`/compras/${compraId}/cotizacion/${invitacionId}?lectura=${lecturaId}`)

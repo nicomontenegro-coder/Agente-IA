@@ -74,12 +74,21 @@ export function porMedida(total: number | null, medida: number | null): number |
 }
 
 /**
+ * La holgura de redondeo de unos precios unitarios impresos a centavos: medio
+ * centavo por unidad pedida. 74,73 US$/m² × 722 m² no da el total del
+ * documento al centavo, y no es un error.
+ */
+export function holguraDeRedondeo(lineas: { cantidad: number; porUnidad: boolean }[]): number {
+  return Math.round(lineas.reduce((a, l) => a + (l.porUnidad ? Math.abs(l.cantidad) * 0.005 : 0), 0.01) * 100) / 100
+}
+
+/**
  * Lo que se compara y se compra son las líneas que pidió GESI. Si su total no
  * da el total del documento, a una línea le falta precio o se le puso otro.
  */
-export function cuadraConPedido(totalLineas: number | null, totalDocumento: number | null, moneda = 'USD'): string | null {
+export function cuadraConPedido(totalLineas: number | null, totalDocumento: number | null, moneda = 'USD', holgura = 0.01): string | null {
   if (totalLineas == null || totalDocumento == null) return null
-  if (cerca(totalLineas, totalDocumento)) return null
+  if (Math.abs(totalLineas - totalDocumento) <= Math.max(holgura, 0.01)) return null
   return `Los precios por línea suman ${moneda} ${dos(totalLineas)}, pero el documento dice ${moneda} ${dos(totalDocumento)}`
 }
 

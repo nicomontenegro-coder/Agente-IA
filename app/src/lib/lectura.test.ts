@@ -5,7 +5,7 @@
  * Caso real: Quanzhou Ridge Steel Structure, galpón 19 × 38 × 8 m (24-11-2026).
  */
 
-import { revisarDesglose, toneladas, porMedida, cuadraConPedido, precioDeLinea, avisoUnidad, type LineaDesglose } from './lectura'
+import { holguraDeRedondeo, revisarDesglose, toneladas, porMedida, cuadraConPedido, precioDeLinea, avisoUnidad, type LineaDesglose } from './lectura'
 import { igual, grupo, terminar } from './prueba'
 
 const ridge: LineaDesglose[] = [
@@ -79,6 +79,12 @@ igual(
   cuadraConPedido(48352.16, 49752.16),
   'Los precios por línea suman USD 48.352,16, pero el documento dice USD 49.752,16'
 )
+igual(
+  'un precio por m² impreso a centavos: 74,73 × 722 no da 53.956,73 por redondeo, y no se avisa',
+  cuadraConPedido(Math.round(74.73 * 722 * 100) / 100, 53956.73, 'USD', holguraDeRedondeo([{ cantidad: 722, porUnidad: true }])),
+  null
+)
+igual('un monto global no tiene holgura: se dividió sin redondear', holguraDeRedondeo([{ cantidad: 722, porUnidad: false }]), 0.01)
 igual('sin total del documento no hay contra qué comparar', cuadraConPedido(48352.16, null), null)
 
 grupo('El precio por unidad cuando el documento cotiza un monto global')

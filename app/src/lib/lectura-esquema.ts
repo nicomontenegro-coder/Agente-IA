@@ -45,7 +45,7 @@ export const EsquemaLectura = z.object({
         unidad: texto('Unidad: T, m, m2, set…'),
         cantidad: z.number().nullable(),
         precioUnitario: z.number().nullable(),
-        monto: z.number().nullable().describe('El monto de la línea tal como aparece, sin recalcularlo')
+        monto: z.number().nullable().describe('El monto de la línea tal como aparece, sin recalcularlo. Null si el documento no le escribe monto: no lo calcules ni preguntes por él, la app lo pregunta')
       })
     )
     .describe('El detalle con que el proveedor arma el precio de lo que pidió GESI (su cubicación), en el orden del documento. VACÍO si el documento es una lista de precios o catálogo general'),
@@ -70,7 +70,7 @@ export const EsquemaLectura = z.object({
           .describe('Las respuestas posibles según el documento')
       })
     )
-    .describe('Preguntas para la persona, SOLO cuando el documento es ambiguo en un dato que mueve un número o una decisión (un rango de plazos, un monto estimado, dos totales distintos). Si la duda no cambia ninguno de esos campos, va en dudas'),
+    .describe('Preguntas para la persona (nunca por un ítem del desglose sin monto: eso lo pregunta la app), SOLO cuando el documento es ambiguo en un dato que mueve un número o una decisión (un rango de plazos, un monto estimado, dos totales distintos). Si la duda no cambia ninguno de esos campos, va en dudas'),
   dudas: z.array(z.string()).describe('Lo que no se pudo leer con seguridad o quedó ambiguo y no tiene pregunta. Vacío si todo está claro')
 })
 

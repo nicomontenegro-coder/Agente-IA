@@ -93,3 +93,96 @@ export function convertirUnidad<T extends Respondible>(lectura: T, lineaId: stri
     }
   }
 }
+
+/** Una fila del desglose con cantidad y precio pero sin monto: el documento no la sumó, o la olvidó. */
+export interface ItemSinMonto {
+  indice: number
+  descripcion: string
+  cantidad: number
+  precioUnitario: number
+  /** Lo que sumaría: cantidad × precio. */
+  monto: number
+}
+
+interface FilaDesglose {
+  descripcion: string
+  unidad: string | null
+  cantidad: number | null
+  precioUnitario: number | null
+  monto: number | null
+}
+
+const centavos = (x: number) => Math.round(x * 100) / 100
+const plata = (x: number) => new Intl.NumberFormat('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(x)
+/** El precio unitario impreso viene redondeado a centavos: medio centavo por unidad es redondeo. */
+const porRedondeo = (a: number, b: number, cantidad: number) => Math.abs(a - b) <= Math.abs(cantidad) * 0.005 + 0.01
+
+export function itemsSinMonto(desglose: FilaDesglose[]): ItemSinMonto[] {
+  return desglose.flatMap((d, indice) =>
+    d.monto == null && d.cantidad != null && d.precioUnitario != null
+      ? [{ indice, descripcion: d.descripcion, cantidad: d.cantidad, precioUnitario: d.precioUnitario, monto: centavos(d.cantidad * d.precioUnitario) }]
+      : []
+  )
+}
+
+/**
+ * Un ítem que el documento lista sin monto (el «wall panel» de Lanying: 937 m²
+ * a 4,20 y la columna Amount vacía) se resuelve con una sola respuesta, y la
+ * respuesta deja todo cuadrado: el monto del ítem, el subtotal, el total y el
+ * precio del galpón. Pedir que se corrijan cuatro campos a mano es pedir el
+ * mismo dato cuatro veces.
+ *
+ * - Incluir: el ítem suma su cantidad × precio. Si el total ya lo incluía
+ *   (alguien lo corrigió antes), no se suma dos veces.
+ * - Dejar fuera: el ítem sale del desglose y queda escrito que el documento
+ *   no lo cobra, para preguntárselo al proveedor.
+ */
+export function resolverItemSinMonto<T extends Respondible & { desglose: FilaDesglose[] }>(
+  lectura: T,
+  indice: number,
+  incluir: boolean,
+  cantidades: Record<string, number>
+): Resultado<T> {
+  const item = itemsSinMonto(lectura.desglose).find((x) => x.indice === indice)
+  if (!item) return { ok: false, error: 'Ese ítem ya tiene monto o ya fue resuelto' }
+  const cita = `${item.descripcion}: ${fmt(item.cantidad)} × ${plata(item.precioUnitario)} = ${plata(item.monto)}`
+  if (!incluir) {
+    return {
+      ok: true,
+      lectura: {
+        ...lectura,
+        desglose: lectura.desglose.filter((_, k) => k !== indice),
+        respuestas: [...(lectura.respuestas ?? []), `${cita} no está cobrado en el documento: queda fuera del total (confirmar con el proveedor)`]
+      }
+    }
+  }
+  const subtotal = lectura.subtotal == null ? null : centavos(lectura.subtotal + item.monto)
+  const esperado = subtotal == null ? null : centavos(subtotal + (lectura.gastosHastaFob ?? 0))
+  const anterior = lectura.total
+  // Si el total ya cuadra con el ítem incluido, alguien ya lo sumó.
+  const total = anterior == null ? null : esperado != null && Math.abs(anterior - esperado) <= 0.02 ? anterior : centavos(anterior + item.monto)
+  const totalSinItem = total == null ? null : centavos(total - item.monto)
+  // Un precio que cubría el documento completo (el galpón por m²) pasa a cubrir el nuevo total.
+  const precios = lectura.preciosPorLinea.map((p) => {
+    const cantidad = cantidades[p.lineaId]
+    if (lectura.preciosPorLinea.length !== 1 || total == null || totalSinItem == null || cantidad == null) return p
+    const cubria = p.montoTotal != null ? p.montoTotal : p.precioUnitario != null ? p.precioUnitario * cantidad : null
+    if (cubria == null || !porRedondeo(cubria, totalSinItem, p.montoTotal != null ? 0 : cantidad)) return p
+    return { ...p, precioUnitario: null, montoTotal: total }
+  })
+  const cambios = [
+    subtotal != null && lectura.subtotal != null && `subtotal ${plata(lectura.subtotal)} → ${plata(subtotal)}`,
+    total != null && anterior != null && total !== anterior && `total ${plata(anterior)} → ${plata(total)}`
+  ].filter(Boolean)
+  return {
+    ok: true,
+    lectura: {
+      ...lectura,
+      desglose: lectura.desglose.map((d, k) => (k === indice ? { ...d, monto: item.monto } : d)),
+      subtotal,
+      total,
+      preciosPorLinea: precios,
+      respuestas: [...(lectura.respuestas ?? []), `${cita} no estaba sumado en el documento: se incluye${cambios.length ? ` (${cambios.join(', ')})` : ''}`]
+    }
+  }
+}
