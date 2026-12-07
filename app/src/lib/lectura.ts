@@ -60,11 +60,24 @@ export function revisarDesglose(
 
 const ES_TONELADA = /^(t|ton|tons|tonne|tonnes|tonelada|toneladas|mt)\.?$/i
 
-/** Toneladas de acero según el desglose: las líneas cotizadas por tonelada. Null si no hay. */
+const porTon = (l: LineaDesglose) => l.precioUnitario ?? (l.monto != null && l.cantidad ? l.monto / l.cantidad : null)
+
+/**
+ * Toneladas de acero según el desglose: las líneas cotizadas por tonelada.
+ * Null si no hay. La pintura y el granallado también se cobran por tonelada
+ * de estructura —Xinghe cobra «Epoxy primer 24,92 Ton» a 17 US$/t— y no son
+ * más acero: una línea a menos de un quinto del precio por tonelada más alto
+ * es un servicio sobre el acero, no acero.
+ */
 export function toneladas(lineas: LineaDesglose[]): number | null {
   const enTon = lineas.filter((l) => l.unidad && ES_TONELADA.test(l.unidad.trim()) && l.cantidad != null)
   if (enTon.length === 0) return null
-  return redondear(enTon.reduce((a, l) => a + (l.cantidad ?? 0), 0))
+  const tope = Math.max(0, ...enTon.map((l) => porTon(l) ?? 0))
+  const acero = enTon.filter((l) => {
+    const p = porTon(l)
+    return p == null || p >= tope / 5
+  })
+  return redondear(acero.reduce((a, l) => a + (l.cantidad ?? 0), 0))
 }
 
 /** Un total dividido por la medida de referencia (m² del galpón, metros de tubería…). */

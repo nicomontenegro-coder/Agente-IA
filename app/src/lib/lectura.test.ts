@@ -68,6 +68,15 @@ grupo('Indicadores para comparar galpones')
 igual('toneladas: solo las líneas en toneladas (26,45 t)', toneladas(ridge), 26.45)
 igual('la unidad «ton» también cuenta como toneladas', toneladas([{ descripcion: 'x', unidad: 'ton', cantidad: 3, precioUnitario: 1, monto: 3 }]), 3)
 igual('sin líneas en toneladas no hay toneladas: null, no cero', toneladas([{ descripcion: 'x', unidad: 'm', cantidad: 3, precioUnitario: 1, monto: 3 }]), null)
+igual(
+  'la pintura cobrada por tonelada no es acero: Xinghe tiene 36,57 t, no 61,49',
+  toneladas([
+    { descripcion: 'Beam and column, Q355B', unidad: 'Ton', cantidad: 20.5, precioUnitario: 782.31, monto: 16037.31 },
+    { descripcion: 'Secondary steel, Q235B', unidad: 'Ton', cantidad: 16.07, precioUnitario: 760, monto: 12213.2 },
+    { descripcion: 'Epoxy primer', unidad: 'Ton', cantidad: 24.92, precioUnitario: 17.38, monto: 433.11 }
+  ]),
+  36.57
+)
 igual('US$ por m² del galpón: 49.752,16 / 722', porMedida(49752.16, 722), 68.91)
 igual('sin medida no hay indicador', porMedida(49752.16, null), null)
 igual('una medida en cero no divide', porMedida(49752.16, 0), null)
