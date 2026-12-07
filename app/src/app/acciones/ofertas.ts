@@ -7,7 +7,7 @@ import { db } from '@/lib/db'
 import { siguienteNumero } from '@/lib/compras-db'
 import { codigo } from '@/lib/codigos'
 import { leerNumero } from '@/lib/numeros'
-import { totalCotizacion } from '@/lib/proveedores'
+import { INCLUDE_PRECIO_OFERTA, costoDeOferta } from '@/lib/costeo-db'
 import { lineasDesdeDesglose, validezSugerida, precioOferta, faltaParaPrecio } from '@/lib/ofertas'
 import { numero as formatoNumero } from '@/lib/formato'
 import type { EstadoForm } from './compras'
@@ -26,52 +26,42 @@ function refrescar(id: string, clienteId: string) {
 }
 
 /**
- * Crea la oferta en borrador. Lo que ya está escrito no se vuelve a pedir: de
- * la cotización salen el FOB, las cantidades y la validez; de la última oferta,
- * el costo por contenedor, el dólar, el margen y las condiciones, para
- * corregir en vez de escribir de nuevo.
+ * Crea la oferta en borrador desde un costeo. Lo que ya está escrito no se
+ * vuelve a pedir: del costeo salen el landed y el dólar; de su cotización, lo
+ * que se entrega, la validez y el plazo; de la última oferta, el margen y las
+ * condiciones, para corregir en vez de escribir de nuevo.
  */
 export async function crearOferta(_e: EstadoForm, datos: FormData): Promise<EstadoForm> {
   const clienteId = texto(datos.get('clienteId'))
   if (!clienteId) return { error: 'Elige el cliente' }
   const cliente = await db.cliente.findUnique({ where: { id: clienteId } })
   if (!cliente) return { error: 'El cliente ya no existe' }
-  const cotizacionId = texto(datos.get('cotizacionId'))
-  const cot = cotizacionId
-    ? await db.cotizacion.findUnique({
-        where: { id: cotizacionId },
-        include: { lineas: true, desglose: { orderBy: { posicion: 'asc' } }, invitacion: { include: { compra: { include: { lineas: true } } } } }
-      })
-    : null
-  if (cotizacionId && !cot) return { error: 'La cotización ya no existe' }
-  if (cot && cot.moneda !== 'USD') return { error: `La cotización está en ${cot.moneda}: la oferta calcula desde dólares` }
+  const costeoId = texto(datos.get('costeoId'))
+  if (!costeoId) return { error: 'Elige el costeo: de ahí sale el landed' }
+  const costeo = await db.costeo.findUnique({
+    where: { id: costeoId },
+    include: { items: { orderBy: { posicion: 'asc' } }, cotizacion: { include: { desglose: { orderBy: { posicion: 'asc' } }, invitacion: { include: { compra: true } } } } }
+  })
+  if (!costeo) return { error: 'El costeo ya no existe' }
 
   const anterior = await db.oferta.findFirst({ orderBy: { numero: 'desc' } })
+  const cot = costeo.cotizacion
   const compra = cot?.invitacion.compra
-  const fob = cot
-    ? cot.totalDocumento ??
-      totalCotizacion(compra!.lineas.map((l) => ({ compraLineaId: l.id, cantidad: l.cantidad, precioUnitario: cot.lineas.find((x) => x.compraLineaId === l.id)?.precioUnitario ?? null })))
-    : null
-  const lineas = cot
-    ? cot.desglose.length
-      ? lineasDesdeDesglose(cot.desglose)
-      : compra!.lineas.map((l) => ({ grupo: null, descripcion: l.descripcion, especificacion: l.especificacion, cantidad: l.cantidad, unidad: l.unidad }))
-    : []
+  // Lo que se entrega: el desglose del proveedor si lo hay; si no, los productos del costeo.
+  const lineas = cot?.desglose.length
+    ? lineasDesdeDesglose(cot.desglose)
+    : costeo.items.map((i) => ({ grupo: null, descripcion: i.nombre, especificacion: null, cantidad: i.cantidad, unidad: i.unidad }))
 
   const o = await db.oferta.create({
     data: {
       numero: await siguienteNumero('oferta'),
       clienteId,
-      cotizacionId: cot?.id ?? null,
-      titulo: texto(datos.get('titulo')) ?? compra?.titulo ?? 'Oferta',
+      costeoId: costeo.id,
+      titulo: texto(datos.get('titulo')) ?? costeo.nombre,
       lugarEntrega: compra?.destino ?? null,
       medida: compra?.medidaRef ?? null,
       unidadMedida: compra?.unidadRef ?? null,
-      validezDias: validezSugerida(cot).dias,
-      fobUsd: fob,
-      contenedores: 0,
-      costoPorContenedor: anterior?.costoPorContenedor ?? null,
-      tipoCambio: anterior?.tipoCambio ?? null,
+      validezDias: validezSugerida(cot ?? null).dias,
       margenPct: anterior?.margenPct ?? null,
       ajusteCambioPct: anterior?.ajusteCambioPct ?? null,
       formaPago: anterior?.formaPago ?? null,
@@ -93,7 +83,7 @@ const soloBorrador = async (id: string) => {
   return { o } as const
 }
 
-/** El encabezado, el costeo y las condiciones. */
+/** El encabezado, el margen y las condiciones. El costeo se cambia aparte. */
 export async function guardarOferta(id: string, _e: EstadoForm, datos: FormData): Promise<EstadoForm> {
   const r = await soloBorrador(id)
   if ('error' in r) return { error: r.error }
@@ -101,8 +91,6 @@ export async function guardarOferta(id: string, _e: EstadoForm, datos: FormData)
   if (!titulo) return { error: 'Escribe el título' }
   const validezDias = numero(datos.get('validezDias'))
   if (validezDias == null || !Number.isInteger(validezDias) || validezDias < 1) return { error: 'La validez va en días enteros, desde 1' }
-  const contenedores = numero(datos.get('contenedores')) ?? 0
-  if (!Number.isInteger(contenedores) || contenedores < 0) return { error: 'Los contenedores van en número entero' }
   const margenPct = numero(datos.get('margenPct'))
   if (margenPct != null && (margenPct < 0 || margenPct >= 100)) return { error: 'El margen va entre 0 y 99 (se escribe 25, no 0,25)' }
   await db.oferta.update({
@@ -115,10 +103,6 @@ export async function guardarOferta(id: string, _e: EstadoForm, datos: FormData)
       unidadMedida: texto(datos.get('unidadMedida')),
       alcance: texto(datos.get('alcance')),
       validezDias,
-      fobUsd: numero(datos.get('fobUsd')),
-      contenedores,
-      costoPorContenedor: numero(datos.get('costoPorContenedor')),
-      tipoCambio: numero(datos.get('tipoCambio')),
       margenPct,
       ajusteCambioPct: numero(datos.get('ajusteCambioPct')),
       formaPago: texto(datos.get('formaPago')),
@@ -160,13 +144,13 @@ export async function guardarLineasOferta(id: string, _e: EstadoForm, datos: For
  * queda en su historial. Cada cambio se anota como gestión del cliente.
  */
 export async function cambiarEstadoOferta(id: string, estado: string, _e: EstadoForm, datos: FormData): Promise<EstadoForm> {
-  const o = await db.oferta.findUnique({ where: { id }, include: { lineas: true } })
+  const o = await db.oferta.findUnique({ where: { id }, include: { lineas: true, ...INCLUDE_PRECIO_OFERTA } })
   if (!o) return { error: 'La oferta ya no existe' }
   const nota = texto(datos.get('nota'))
   const cod = codigo('oferta', o.numero)
   if (estado === 'ENVIADA') {
     if (o.estado !== 'BORRADOR') return { error: 'Ya estaba enviada' }
-    const falta = faltaParaPrecio(o)
+    const falta = faltaParaPrecio(costoDeOferta(o))
     if (falta) return { error: `${falta}: sin eso la oferta no tiene precio` }
     if (o.lineas.length === 0) return { error: 'Agrega al menos una línea: el cliente tiene que saber qué compra' }
   } else if (estado === 'ACEPTADA' || estado === 'RECHAZADA') {
@@ -174,7 +158,7 @@ export async function cambiarEstadoOferta(id: string, estado: string, _e: Estado
     if (estado === 'RECHAZADA' && !nota) return { error: 'Escribe el motivo: sirve para la próxima oferta' }
   } else return { error: 'Estado desconocido' }
 
-  const p = precioOferta(o)
+  const p = precioOferta(costoDeOferta(o))
   const texto_ =
     estado === 'ENVIADA'
       ? `Oferta ${cod} enviada: ${o.titulo}, $${formatoNumero(p!.total, 0)} con IVA`
@@ -198,7 +182,7 @@ export async function nuevaVersionOferta(id: string): Promise<void> {
     data: {
       numero: await siguienteNumero('oferta'),
       clienteId: o.clienteId,
-      cotizacionId: o.cotizacionId,
+      costeoId: o.costeoId,
       titulo: o.titulo,
       descripcion: o.descripcion,
       lugarEntrega: o.lugarEntrega,
@@ -206,10 +190,6 @@ export async function nuevaVersionOferta(id: string): Promise<void> {
       unidadMedida: o.unidadMedida,
       alcance: o.alcance,
       validezDias: o.validezDias,
-      fobUsd: o.fobUsd,
-      contenedores: o.contenedores,
-      costoPorContenedor: o.costoPorContenedor,
-      tipoCambio: o.tipoCambio,
       margenPct: o.margenPct,
       ajusteCambioPct: o.ajusteCambioPct,
       formaPago: o.formaPago,
@@ -232,4 +212,15 @@ export async function borrarOferta(id: string): Promise<void> {
   revalidatePath('/ofertas')
   revalidatePath(`/clientes/${o.clienteId}`)
   redirect('/ofertas')
+}
+
+/** Cambia el costeo de un borrador: por ejemplo, a la nueva versión con otro flete. */
+export async function cambiarCosteoOferta(id: string, _e: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const r = await soloBorrador(id)
+  if ('error' in r) return { error: r.error }
+  const costeoId = texto(datos.get('costeoId'))
+  if (!costeoId || !(await db.costeo.findUnique({ where: { id: costeoId } }))) return { error: 'Elige un costeo' }
+  await db.oferta.update({ where: { id }, data: { costeoId } })
+  refrescar(id, r.o.clienteId)
+  return { ok: 'Costeo cambiado' }
 }

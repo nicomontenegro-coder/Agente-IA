@@ -4,9 +4,9 @@
  * respuestas y cruzar papeles.
  */
 
-export type TipoCodigo = 'compra' | 'orden' | 'oferta'
+export type TipoCodigo = 'compra' | 'orden' | 'oferta' | 'costeo'
 
-const LETRAS: Record<TipoCodigo, string> = { compra: 'CP', orden: 'OC', oferta: 'OF' }
+const LETRAS: Record<TipoCodigo, string> = { compra: 'CP', orden: 'OC', oferta: 'OF', costeo: 'C' }
 
 export function codigo(tipo: TipoCodigo, numero: number | null | undefined): string | null {
   return numero ? `GESI-${LETRAS[tipo]}${numero}` : null

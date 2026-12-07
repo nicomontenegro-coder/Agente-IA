@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { empresa } from '@/lib/compras-db'
 import { codigo } from '@/lib/codigos'
 import { precioOferta, netoPorMedida, venceOferta, renglones, porGrupo } from '@/lib/ofertas'
+import { INCLUDE_PRECIO_OFERTA, costoDeOferta } from '@/lib/costeo-db'
 import Imprimir from './imprimir'
 
 export const dynamic = 'force-dynamic'
@@ -21,11 +22,12 @@ const fechaDoc = (d: Date) => new Intl.DateTimeFormat('es-CL', { day: 'numeric',
 export default async function ImprimirOferta({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const [o, e] = await Promise.all([
-    db.oferta.findUnique({ where: { id }, include: { cliente: true, lineas: { orderBy: { posicion: 'asc' } } } }),
+    db.oferta.findUnique({ where: { id }, include: { cliente: true, lineas: { orderBy: { posicion: 'asc' } }, ...INCLUDE_PRECIO_OFERTA } }),
     empresa()
   ])
   if (!o) notFound()
-  const p = precioOferta(o)
+  const p = precioOferta(costoDeOferta(o))
+  const tipoCambio = o.costeo?.tipoCambio ?? null
   const cod = codigo('oferta', o.numero)!
   const vence = venceOferta(o.fecha, o.validezDias)
   const porMedida = p ? netoPorMedida(p.neto, o.medida) : null
@@ -33,9 +35,9 @@ export default async function ImprimirOferta({ params }: { params: Promise<{ id:
     o.formaPago && `Forma de pago: ${o.formaPago}`,
     o.plazo && `Plazo: ${o.plazo}`,
     `Validez: hasta el ${fechaDoc(vence)}.`,
-    o.tipoCambio != null &&
+    tipoCambio != null &&
       (o.ajusteCambioPct != null
-        ? `Tipo de cambio: precio calculado con el dólar observado del ${fechaDoc(o.fecha)} (${dolar(o.tipoCambio)}). Si varía más de ${cifra(o.ajusteCambioPct)}% a la fecha de pago, el precio se ajusta en la misma proporción.`
+        ? `Tipo de cambio: precio calculado con el dólar observado del ${fechaDoc(o.fecha)} (${dolar(tipoCambio)}). Si varía más de ${cifra(o.ajusteCambioPct)}% a la fecha de pago, el precio se ajusta en la misma proporción.`
         : 'Precio fijo en pesos durante la validez de la oferta.'),
     ...renglones(o.condiciones)
   ].filter((x): x is string => !!x)

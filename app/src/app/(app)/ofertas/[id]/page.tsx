@@ -7,7 +7,8 @@ import { db } from '@/lib/db'
 import { codigo } from '@/lib/codigos'
 import { fecha, numero } from '@/lib/formato'
 import { precioOferta, faltaParaPrecio, netoPorMedida, venceOferta, ETIQUETA_ESTADO_OFERTA, type EstadoOferta } from '@/lib/ofertas'
-import { guardarOferta, guardarLineasOferta, cambiarEstadoOferta, nuevaVersionOferta, borrarOferta } from '@/app/acciones/ofertas'
+import { guardarOferta, guardarLineasOferta, cambiarEstadoOferta, nuevaVersionOferta, borrarOferta, cambiarCosteoOferta } from '@/app/acciones/ofertas'
+import { INCLUDE_PRECIO_OFERTA, costoDeOferta, landedDeCosteo } from '@/lib/costeo-db'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,16 +19,19 @@ export default async function PaginaOferta({ params }: { params: Promise<{ id: s
   const { id } = await params
   const o = await db.oferta.findUnique({
     where: { id },
-    include: { cliente: true, lineas: { orderBy: { posicion: 'asc' } }, cotizacion: { include: { invitacion: { include: { compra: true, proveedor: true } } } } }
+    include: { cliente: true, lineas: { orderBy: { posicion: 'asc' } }, ...INCLUDE_PRECIO_OFERTA }
   })
   if (!o) notFound()
-  const p = precioOferta(o)
-  const falta = faltaParaPrecio(o)
+  const costeos = o.estado === 'BORRADOR' ? await db.costeo.findMany({ orderBy: { numero: 'desc' }, select: { id: true, numero: true, nombre: true } }) : []
+  const costo = costoDeOferta(o)
+  const p = precioOferta(costo)
+  const falta = faltaParaPrecio(costo)
+  const landed = o.costeo ? landedDeCosteo(o.costeo) : null
   const borrador = o.estado === 'BORRADOR'
   const cod = codigo('oferta', o.numero)!
   const vence = venceOferta(o.fecha, o.validezDias)
   const porMedida = p ? netoPorMedida(p.neto, o.medida) : null
-  const origen = o.cotizacion ? `${codigo('compra', o.cotizacion.invitacion.compra.numero)} · ${o.cotizacion.invitacion.proveedor.nombre}` : null
+  const codCosteo = o.costeo ? codigo('costeo', o.costeo.numero) : null
 
   const campo = (name: string, etiqueta: string, valor: string | number | null | undefined, extra?: { ayuda?: string; num?: boolean; ancho?: boolean; placeholder?: string }) => (
     <label className={`text-sm space-y-1 ${extra?.ancho ? 'sm:col-span-2' : ''}`}>
@@ -70,18 +74,28 @@ export default async function PaginaOferta({ params }: { params: Promise<{ id: s
               <Chip tono={o.estado === 'ACEPTADA' ? 'ok' : o.estado === 'RECHAZADA' ? 'malo' : o.estado === 'ENVIADA' ? 'acento' : 'neutro'}>{ETIQUETA_ESTADO_OFERTA[o.estado as EstadoOferta] ?? o.estado}</Chip>
             </div>
             {!p ? (
-              <p className="text-sm text-[var(--alerta)]">{falta}. Complétalo en el costeo.</p>
+              <p className="text-sm text-[var(--alerta)]">
+                {falta}.{' '}
+                {o.costeo && (
+                  <Link href={`/costeos/${o.costeo.id}`} className="underline">
+                    Abrir {codCosteo}
+                  </Link>
+                )}
+              </p>
             ) : (
               <>
                 <div className="text-xs text-[var(--texto-tenue)]">Landed estimado, puesto en {o.lugarEntrega ?? 'destino'}</div>
                 <div className="text-2xl font-bold num">US$ {numero(p.landedUsd, 2)}</div>
                 <div className="text-xs text-[var(--texto-tenue)]">
-                  FOB {numero(o.fobUsd!, 2)}
-                  {origen ? ` (${origen})` : ''}
-                  {o.contenedores > 0 ? ` + ${o.contenedores} × ${numero(o.costoPorContenedor ?? 0, 0)} por contenedor` : ''}
+                  Del costeo{' '}
+                  <Link href={`/costeos/${o.costeo!.id}`} className="text-[var(--acento)] hover:underline">
+                    {codCosteo} · {o.costeo!.nombre}
+                  </Link>
+                  , sin IVA
+                  {landed && landed.altoUsd - landed.bajoUsd > 0.005 ? ` · rango US$ ${numero(landed.bajoUsd, 0)} a ${numero(landed.altoUsd, 0)}` : ''}
                 </div>
                 <div className="pt-2 text-sm">
-                  {fila('Costo en pesos', `$${numero(p.costoClp, 0)}`, `landed × dólar ${numero(o.tipoCambio!, 2)}`)}
+                  {fila('Costo en pesos', `$${numero(p.costoClp, 0)}`, `landed × dólar ${numero(costo.tipoCambio!, 2)} del costeo`)}
                   {fila('Margen GESI', `$${numero(p.margenClp, 0)}`, `${numero(o.margenPct!, 0)}% del precio de venta · interno, no va al cliente`)}
                   {fila('Precio neto', `$${numero(p.neto, 0)}`, 'costo ÷ (1 − margen)', true)}
                   {fila('IVA 19%', `$${numero(p.iva, 0)}`)}
@@ -104,7 +118,7 @@ export default async function PaginaOferta({ params }: { params: Promise<{ id: s
             {borrador && (
               <>
                 <FormAccion accion={cambiarEstadoOferta.bind(null, o.id, 'ENVIADA')} etiqueta="Marcar como enviada" clase="space-y-1">
-                  <p className="text-xs text-[var(--texto-tenue)]">Al enviarla se congela —precio, dólar y condiciones— y el cliente pasa a Cotizado.</p>
+                  <p className="text-xs text-[var(--texto-tenue)]">Al enviarla se congela —precio, condiciones y su costeo— y el cliente pasa a Cotizado.</p>
                 </FormAccion>
                 <form action={borrarOferta.bind(null, o.id)}>
                   <button className="text-xs text-[var(--texto-suave)] underline">Borrar borrador</button>
@@ -136,16 +150,28 @@ export default async function PaginaOferta({ params }: { params: Promise<{ id: s
         <div className="space-y-5">
           {borrador ? (
             <>
+              <FormAccion accion={cambiarCosteoOferta.bind(null, o.id)} etiqueta="Usar este costeo" clase="panel p-4 flex flex-wrap gap-2 items-end">
+                <label className="text-sm space-y-1 grow min-w-60">
+                  <span className="font-medium">Costeo</span>
+                  <select name="costeoId" className="campo" defaultValue={o.costeoId ?? ''}>
+                    <option value="" disabled>
+                      Elegir…
+                    </option>
+                    {costeos.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {codigo('costeo', c.numero)} · {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </FormAccion>
+
               <FormAccion accion={guardarOferta.bind(null, o.id)} etiqueta="Guardar oferta" clase="space-y-4">
-                <section className="panel p-4 grid gap-3 sm:grid-cols-2" aria-label="Costeo">
+                <section className="panel p-4 grid gap-3 sm:grid-cols-2" aria-label="Margen">
                   <div className="sm:col-span-2">
-                    <h2 className="font-semibold text-sm">Costeo · interno</h2>
-                    <p className="text-xs text-[var(--texto-tenue)]">De aquí sale el landed estimado. Nada de esto aparece en el documento del cliente.</p>
+                    <h2 className="font-semibold text-sm">Margen · interno</h2>
+                    <p className="text-xs text-[var(--texto-tenue)]">El landed y el dólar vienen del costeo. Nada de esto aparece en el documento del cliente.</p>
                   </div>
-                  {campo('fobUsd', 'FOB del proveedor (US$)', o.fobUsd != null ? numero(o.fobUsd, 2) : null, { num: true, ayuda: origen ? `Total de la cotización ${origen}` : 'Escríbelo: la oferta no viene de una cotización' })}
-                  {campo('contenedores', 'Contenedores', o.contenedores, { num: true, ayuda: 'Cuántos contenedores ocupa el embarque' })}
-                  {campo('costoPorContenedor', 'Flete e internación por contenedor (US$)', o.costoPorContenedor != null ? numero(o.costoPorContenedor, 0) : null, { num: true, ayuda: 'Flete, seguro, aduana y traslado hasta el lugar de entrega' })}
-                  {campo('tipoCambio', 'Dólar observado', o.tipoCambio != null ? numero(o.tipoCambio, 2) : null, { num: true, ayuda: 'El del día de la oferta: queda congelado en ella' })}
                   {campo('margenPct', 'Margen sobre el precio de venta (%)', o.margenPct, { num: true, ayuda: 'Se escribe 25, no 0,25' })}
                   {campo('ajusteCambioPct', 'Ajuste si el dólar varía más de (%)', o.ajusteCambioPct, { num: true, ayuda: 'Vacío: precio fijo en pesos' })}
                 </section>
@@ -216,7 +242,7 @@ export default async function PaginaOferta({ params }: { params: Promise<{ id: s
             <section className="panel p-4 space-y-2 text-sm" aria-label="Lo que se ofreció">
               <h2 className="font-semibold">Lo que se ofreció</h2>
               <p className="text-[var(--texto-suave)]">
-                Congelada: costeo con dólar {o.tipoCambio != null ? numero(o.tipoCambio, 2) : '—'}, margen {o.margenPct ?? '—'}%, {o.lineas.length} líneas. El detalle está en el documento para el cliente.
+                Congelada junto con su costeo {codCosteo}: dólar {costo.tipoCambio != null ? numero(costo.tipoCambio, 2) : '—'}, margen {o.margenPct ?? '—'}%, {o.lineas.length} líneas. El detalle está en el documento para el cliente.
               </p>
             </section>
           )}

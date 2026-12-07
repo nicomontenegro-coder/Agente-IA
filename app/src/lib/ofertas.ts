@@ -1,15 +1,15 @@
 /**
- * La oferta al cliente (GESI-OF): del precio del proveedor al precio en pesos.
+ * La oferta al cliente (GESI-OF): del landed estimado al precio en pesos.
  *
- *   landed en dólares = FOB + costo por contenedor × contenedores
- *   costo en pesos    = landed × dólar observado
+ *   landed en dólares = el del costeo (src/lib/costeo.ts), sin IVA
+ *   costo en pesos    = landed × dólar observado del costeo
  *   precio neto       = costo ÷ (1 − margen)
  *   total             = neto + IVA 19%
  *
- * El flete y la internación van por contenedor y no como un % del FOB: un
- * galpón en tres contenedores paga tres fletes, cueste lo que cueste el acero.
- * El margen es sobre el precio de venta (25% de margen sobre un costo de 75
- * da 100), igual que en la lista de venta.
+ * El landed y el dólar no se escriben en la oferta: vienen del costeo, que se
+ * congela cuando una oferta suya se envía. El margen es sobre el precio de
+ * venta (25% de margen sobre un costo de 75 da 100), igual que en la lista de
+ * venta.
  *
  * Funciones puras.
  */
@@ -27,9 +27,8 @@ export const ETIQUETA_ESTADO_OFERTA: Record<EstadoOferta, string> = {
 }
 
 export interface CostoOferta {
-  fobUsd: number | null
-  contenedores: number | null
-  costoPorContenedor: number | null
+  /** Del costeo; null si la oferta no tiene costeo o al costeo le falta algo. */
+  landedUsd: number | null
   tipoCambio: number | null
   margenPct: number | null
 }
@@ -47,11 +46,9 @@ export interface PrecioOferta {
 
 const redondear = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d
 
-/** Qué le falta al costeo para tener precio; null si está completo. */
+/** Qué le falta a la oferta para tener precio; null si está completa. */
 export function faltaParaPrecio(c: CostoOferta): string | null {
-  if (c.fobUsd == null || !(c.fobUsd > 0)) return 'Falta el FOB del proveedor'
-  if (c.contenedores == null || !Number.isInteger(c.contenedores) || c.contenedores < 0) return 'Falta cuántos contenedores son'
-  if (c.contenedores > 0 && (c.costoPorContenedor == null || c.costoPorContenedor < 0)) return 'Falta el costo por contenedor'
+  if (c.landedUsd == null || !(c.landedUsd > 0)) return 'Falta el costeo completo: el landed sale de ahí'
   if (c.tipoCambio == null || !(c.tipoCambio > 0)) return 'Falta el dólar observado'
   if (c.margenPct == null || c.margenPct < 0 || c.margenPct >= 100) return 'El margen va entre 0 y 99%'
   return null
@@ -59,7 +56,7 @@ export function faltaParaPrecio(c: CostoOferta): string | null {
 
 export function precioOferta(c: CostoOferta): PrecioOferta | null {
   if (faltaParaPrecio(c)) return null
-  const landedUsd = redondear(c.fobUsd! + (c.costoPorContenedor ?? 0) * c.contenedores!, 6)
+  const landedUsd = redondear(c.landedUsd!, 6)
   const costoClp = redondear(landedUsd * c.tipoCambio!, 4)
   const neto = Math.round(costoClp / (1 - c.margenPct! / 100))
   const iva = Math.round(neto * IVA)

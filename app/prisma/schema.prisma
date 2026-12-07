@@ -13,17 +13,17 @@ datasource db {
 
 /// Datos de GESI para los documentos (RFQ y OC).
 model Empresa {
-  id        Int     @id @default(1)
-  nombre    String  @default("GESI SpA")
-  rut       String?
-  direccion String?
-  contacto  String?
-  email     String?
-  telefono  String?
+  id            Int     @id @default(1)
+  nombre        String  @default("GESI SpA")
+  rut           String?
+  direccion     String?
+  contacto      String?
+  email         String?
+  telefono      String?
   /// Garantía que se pide por defecto en las OC, en meses.
   garantiaMeses Int?
   /// Anticipo por defecto en pagos T/T, en % (se escribe 30, no 0,3).
-  anticipoPct   Float @default(30)
+  anticipoPct   Float   @default(30)
 }
 
 /// Familia de productos: un proveedor trabaja una o varias.
@@ -42,14 +42,14 @@ model Familia {
 /// Clase de producto (Tubo, Fitting): productos que se describen con los mismos
 /// atributos. Sus atributos son datos: se corrigen sin tocar el programa.
 model Clase {
-  id        String          @id @default(cuid())
-  familiaId String
-  familia   Familia         @relation(fields: [familiaId], references: [id], onDelete: Cascade)
-  nombre    String
-  atributos ClaseAtributo[]
-  productos Producto[]
-  sinonimos ClaseSinonimo[]
-  ventas    ListaVentaClase[]
+  id               String                @id @default(cuid())
+  familiaId        String
+  familia          Familia               @relation(fields: [familiaId], references: [id], onDelete: Cascade)
+  nombre           String
+  atributos        ClaseAtributo[]
+  productos        Producto[]
+  sinonimos        ClaseSinonimo[]
+  ventas           ListaVentaClase[]
   excepcionesVenta ListaVentaExcepcion[]
 
   @@unique([familiaId, nombre])
@@ -88,43 +88,43 @@ model ClaseAtributo {
 }
 
 model Producto {
-  id             String   @id @default(cuid())
-  codigo         String?
-  nombre         String
+  id                 String             @id @default(cuid())
+  codigo             String?
+  nombre             String
   /// Medidas, material o norma: lo que hace que dos fábricas coticen lo mismo.
-  especificacion String?
-  unidad         String   @default("u")
-  codigoHS       String?
+  especificacion     String?
+  unidad             String             @default("u")
+  codigoHS           String?
   /// Certificación exigida en Chile para venderlo (por ejemplo, SEC).
   certificacionLocal String?
-  familiaId      String?
-  familia        Familia? @relation(fields: [familiaId], references: [id], onDelete: SetNull)
+  familiaId          String?
+  familia            Familia?           @relation(fields: [familiaId], references: [id], onDelete: SetNull)
   /// Clase y modelo: «Fitting» › «Codo 90° PPR». El producto es la variante (la medida).
-  claseId        String?
-  clase          Clase?   @relation(fields: [claseId], references: [id], onDelete: SetNull)
-  modelo         String?
+  claseId            String?
+  clase              Clase?             @relation(fields: [claseId], references: [id], onDelete: SetNull)
+  modelo             String?
   /// Valores de los atributos de la clase, en JSON: { "tipo": "codo 90°", "dn": 20 }.
-  atributos      String?
-  creadoEn       DateTime @default(now())
-  lineas         CompraLinea[]
-  ofertas        ListaPreciosItem[]
+  atributos          String?
+  creadoEn           DateTime           @default(now())
+  lineas             CompraLinea[]
+  ofertas            ListaPreciosItem[]
 }
 
 model Proveedor {
-  id        String   @id @default(cuid())
-  nombre    String   @unique
+  id                 String   @id @default(cuid())
+  nombre             String   @unique
   /// Cómo se le dice en las tablas («Ridge»). Vacío = la marca sacada del nombre.
-  nombreCorto String?
-  pais      String?
-  contacto  String?
-  email     String?
-  telefono  String?
+  nombreCorto        String?
+  pais               String?
+  contacto           String?
+  email              String?
+  telefono           String?
   /// WHATSAPP, ALIBABA, CORREO: por dónde se le escribe.
-  canal     String   @default("CORREO")
+  canal              String   @default("CORREO")
   /// null = todavía no lo ha dicho. Si es false, queda eliminado en el primer embarque.
   aceptaCartaCredito Boolean?
-  notas     String?
-  creadoEn  DateTime @default(now())
+  notas              String?
+  creadoEn           DateTime @default(now())
 
   familias     ProveedorFamilia[]
   certificados Certificado[]
@@ -158,27 +158,27 @@ model Certificado {
 
 /// Una compra: el proceso de principio a fin. Sabe en qué paso va.
 model Compra {
-  id        String   @id @default(cuid())
+  id             String    @id @default(cuid())
   /// Correlativo para el código GESI-CP12.
-  numero    Int      @unique
+  numero         Int       @unique
   /// De qué se trata, en pocas palabras (también es el asunto de la RFQ).
-  titulo    String
-  incoterm  String   @default("FOB")
+  titulo         String
+  incoterm       String    @default("FOB")
   /// Lugar del incoterm que se pide (por ejemplo, el puerto de carga).
-  lugar     String?
+  lugar          String?
   /// Destino final: San Antonio, Punta Arenas…
-  destino   String?
+  destino        String?
   plazoRespuesta DateTime?
   /// La etapa decidida a mano. La que se muestra se despeja de lo registrado.
-  etapa     String   @default("NECESIDAD")
+  etapa          String    @default("NECESIDAD")
   /// Por qué se canceló o se corrigió hacia atrás.
-  nota      String?
+  nota           String?
   /// Medida para comparar ofertas que cada proveedor cubica distinto:
   /// 722 m² de un galpón, 3.000 m de tubería. Con ella sale «US$ por m²».
-  medidaRef Float?
-  unidadRef String?
-  creadoEn  DateTime @default(now())
-  actualizadoEn DateTime @updatedAt
+  medidaRef      Float?
+  unidadRef      String?
+  creadoEn       DateTime  @default(now())
+  actualizadoEn  DateTime  @updatedAt
 
   lineas       CompraLinea[]
   invitaciones Invitacion[]
@@ -187,17 +187,17 @@ model Compra {
 
 /// Un producto pedido en una compra, con su cantidad.
 model CompraLinea {
-  id         String    @id @default(cuid())
-  compraId   String
-  compra     Compra    @relation(fields: [compraId], references: [id], onDelete: Cascade)
-  productoId String?
-  producto   Producto? @relation(fields: [productoId], references: [id], onDelete: SetNull)
+  id             String    @id @default(cuid())
+  compraId       String
+  compra         Compra    @relation(fields: [compraId], references: [id], onDelete: Cascade)
+  productoId     String?
+  producto       Producto? @relation(fields: [productoId], references: [id], onDelete: SetNull)
   /// Como se le describe al proveedor, en inglés.
   descripcion    String
   especificacion String?
-  cantidad   Float
-  unidad     String
-  orden      Int       @default(0)
+  cantidad       Float
+  unidad         String
+  orden          Int       @default(0)
 
   precios CotizacionLinea[]
 }
@@ -221,34 +221,34 @@ model Invitacion {
 
 /// La respuesta de un proveedor a una invitación.
 model Cotizacion {
-  id           String     @id @default(cuid())
-  invitacionId String     @unique
-  invitacion   Invitacion @relation(fields: [invitacionId], references: [id], onDelete: Cascade)
-  recibidaEl   DateTime   @default(now())
+  id                 String     @id @default(cuid())
+  invitacionId       String     @unique
+  invitacion         Invitacion @relation(fields: [invitacionId], references: [id], onDelete: Cascade)
+  recibidaEl         DateTime   @default(now())
   /// Número o referencia del documento del proveedor.
-  referencia   String?
-  moneda       String     @default("USD")
-  incoterm     String
-  lugar        String?
-  leadTimeDias Int?
-  validezDias  Int?
-  moq          String?
+  referencia         String?
+  moneda             String     @default("USD")
+  incoterm           String
+  lugar              String?
+  leadTimeDias       Int?
+  validezDias        Int?
+  moq                String?
   /// Lo que dijo el proveedor en esta cotización; también actualiza su ficha.
   aceptaCartaCredito Boolean?
-  notas        String?
+  notas              String?
   /// El PDF del proveedor, guardado en la carpeta de documentos.
-  archivo       String?
-  archivoNombre String?
+  archivo            String?
+  archivoNombre      String?
   /// Lo que dice el documento, para comprobar que las cuentas cuadran.
-  subtotalDocumento Float?
+  subtotalDocumento  Float?
   /// Gastos aparte hasta FOB (flete interno, despacho), si cotiza EXW + gastos.
-  gastosDocumento   Float?
-  totalDocumento    Float?
+  gastosDocumento    Float?
+  totalDocumento     Float?
 
   lineas   CotizacionLinea[]
   desglose CotizacionDesglose[]
   ordenes  OrdenCompra[]
-  ofertas  Oferta[]
+  costeos  Costeo[]
 }
 
 /// El detalle con que el proveedor arma su precio (su cubicación). Se guarda
@@ -284,11 +284,11 @@ model LecturaPendiente {
 
 /// El precio de una línea de la compra en una cotización (tabla intermedia con datos).
 model CotizacionLinea {
-  id            String      @id @default(cuid())
-  cotizacionId  String
-  cotizacion    Cotizacion  @relation(fields: [cotizacionId], references: [id], onDelete: Cascade)
-  compraLineaId String
-  compraLinea   CompraLinea @relation(fields: [compraLineaId], references: [id], onDelete: Cascade)
+  id             String      @id @default(cuid())
+  cotizacionId   String
+  cotizacion     Cotizacion  @relation(fields: [cotizacionId], references: [id], onDelete: Cascade)
+  compraLineaId  String
+  compraLinea    CompraLinea @relation(fields: [compraLineaId], references: [id], onDelete: Cascade)
   precioUnitario Float?
 
   @@unique([cotizacionId, compraLineaId])
@@ -296,30 +296,30 @@ model CotizacionLinea {
 
 /// La orden de compra. Copia los precios: lo decidido se congela.
 model OrdenCompra {
-  id           String     @id @default(cuid())
+  id              String     @id @default(cuid())
   /// Correlativo para el código GESI-OC7.
-  numero       Int        @unique
-  compraId     String
-  compra       Compra     @relation(fields: [compraId], references: [id], onDelete: Cascade)
-  cotizacionId String
-  cotizacion   Cotizacion @relation(fields: [cotizacionId], references: [id])
-  fecha        DateTime   @default(now())
-  moneda       String
-  incoterm     String
-  lugar        String?
-  destino      String?
-  consignatario String?
+  numero          Int        @unique
+  compraId        String
+  compra          Compra     @relation(fields: [compraId], references: [id], onDelete: Cascade)
+  cotizacionId    String
+  cotizacion      Cotizacion @relation(fields: [cotizacionId], references: [id])
+  fecha           DateTime   @default(now())
+  moneda          String
+  incoterm        String
+  lugar           String?
+  destino         String?
+  consignatario   String?
   /// Fecha de embarque comprometida (ETD).
-  etd          DateTime?
+  etd             DateTime?
   /// CARTA_CREDITO o TT.
-  formaPago    String
-  anticipoPct  Float?
-  descuentoPct Float?
-  garantiaMeses Int?
+  formaPago       String
+  anticipoPct     Float?
+  descuentoPct    Float?
+  garantiaMeses   Int?
   /// Una OC no se borra: se anula, y conserva su número.
   anuladaEl       DateTime?
   motivoAnulacion String?
-  creadoEn     DateTime   @default(now())
+  creadoEn        DateTime   @default(now())
 
   lineas OrdenLinea[]
   pagos  Pago[]
@@ -355,8 +355,8 @@ model Pago {
 
 /// Correlativos de los códigos GESI.
 model Correlativo {
-  tipo  String @id
-  ultimo Int   @default(0)
+  tipo   String @id
+  ultimo Int    @default(0)
 }
 
 // ───────────────────────────── Listas de precios ─────────────────────────────
@@ -366,19 +366,19 @@ model Correlativo {
 /// venta. Se guarda con su fecha y validez: vencida no se borra, porque dice
 /// con qué precios se decidió.
 model ListaPrecios {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   proveedorId   String
   proveedor     Proveedor @relation(fields: [proveedorId], references: [id], onDelete: Cascade)
   archivo       String
   archivoNombre String
   fecha         DateTime
   validezDias   Int?
-  moneda        String   @default("USD")
+  moneda        String    @default("USD")
   incoterm      String?
   lugar         String?
   /// Lo que la lectura no pudo leer con seguridad.
   notas         String?
-  creadoEn      DateTime @default(now())
+  creadoEn      DateTime  @default(now())
 
   items  ListaPreciosItem[]
   ventas ListaVenta[]
@@ -409,23 +409,23 @@ model ListaPreciosItem {
 /// una lista del proveedor. Lo decidido se congela: guarda su tipo de cambio,
 /// sus factores y sus márgenes.
 model ListaVenta {
-  id             String       @id @default(cuid())
-  listaPreciosId String
-  listaPrecios   ListaPrecios @relation(fields: [listaPreciosId], references: [id], onDelete: Cascade)
-  titulo         String
+  id              String       @id @default(cuid())
+  listaPreciosId  String
+  listaPrecios    ListaPrecios @relation(fields: [listaPreciosId], references: [id], onDelete: Cascade)
+  titulo          String
   /// Pesos por dólar con que se calcularon los precios.
-  tipoCambio     Float?
+  tipoCambio      Float?
   /// Costo puesto en bodega ÷ FOB, uno para toda la lista.
-  factor         Float?
+  factor          Float?
   /// De dónde salió el factor: «costeo de octubre, Excel», «GESI-C12 de Importa».
-  factorOrigen   String?
+  factorOrigen    String?
   /// Margen que nunca se cruza al dar descuentos, en %: fija el precio mínimo.
   margenMinimoPct Float?
-  entrega        String?
-  condiciones    String?
-  validezDias    Int?
-  creadoEn       DateTime     @default(now())
-  actualizadoEn  DateTime     @updatedAt
+  entrega         String?
+  condiciones     String?
+  validezDias     Int?
+  creadoEn        DateTime     @default(now())
+  actualizadoEn   DateTime     @updatedAt
 
   familias    ListaVentaFamilia[]
   canales     ListaVentaCanal[]
@@ -505,14 +505,14 @@ model ChatMensaje {
 
 /// Un cambio que propuso el asistente. No se aplica hasta que Nico lo aprueba.
 model Propuesta {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   contexto    String
   descripcion String
   /// Los cambios en JSON: [{ itemId, campo, valor, antes }].
   cambios     String
   /// PENDIENTE, APLICADA o DESCARTADA.
-  estado      String   @default("PENDIENTE")
-  creadoEn    DateTime @default(now())
+  estado      String    @default("PENDIENTE")
+  creadoEn    DateTime  @default(now())
   resueltaEn  DateTime?
 }
 
@@ -522,10 +522,10 @@ model Propuesta {
 /// agrega o renombra sin programar. El cliente pertenece a un canal, y cada
 /// lista de venta fija el descuento de cada canal.
 model CanalVenta {
-  id        String            @id @default(cuid())
-  nombre    String            @unique
-  posicion  Int               @default(0)
-  clientes  Cliente[]
+  id         String            @id @default(cuid())
+  nombre     String            @unique
+  posicion   Int               @default(0)
+  clientes   Cliente[]
   descuentos ListaVentaCanal[]
 }
 
@@ -571,72 +571,68 @@ model Sucursal {
 /// Lo que pasó con un cliente: una visita, una llamada, un cambio de etapa.
 /// El historial del embudo: cada cambio de etapa queda aquí con su motivo.
 model Gestion {
-  id        String   @id @default(cuid())
-  clienteId String
-  cliente   Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  id         String    @id @default(cuid())
+  clienteId  String
+  cliente    Cliente   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   /// En qué local fue, si fue en uno.
   sucursalId String?
   sucursal   Sucursal? @relation(fields: [sucursalId], references: [id], onDelete: SetNull)
-  fecha     DateTime @default(now())
+  fecha      DateTime  @default(now())
   /// VISITA, LLAMADA, WHATSAPP, CORREO, REUNION, NOTA (src/lib/embudo.ts).
-  medio     String
-  texto     String
-  etapaDe   String?
-  etapaA    String?
-  creadoEn  DateTime @default(now())
+  medio      String
+  texto      String
+  etapaDe    String?
+  etapaA     String?
+  creadoEn   DateTime  @default(now())
 
   @@index([clienteId, fecha])
 }
 
 // ───────────────────────────── La venta ─────────────────────────────
 
-/// La oferta al cliente (GESI-OF). Congela el costo, el dólar y el margen con
-/// que se calculó: si mañana sube el dólar, lo ofrecido no cambia.
+/// La oferta al cliente (GESI-OF). Su landed y su dólar son los del costeo,
+/// que se congela al enviarla: si mañana sube el dólar, lo ofrecido no cambia.
 /// El costo y el margen son internos: el documento del cliente no los muestra.
 model Oferta {
-  id           String      @id @default(cuid())
+  id              String    @id @default(cuid())
   /// Correlativo para el código GESI-OF3.
-  numero       Int         @unique
-  clienteId    String
-  cliente      Cliente     @relation(fields: [clienteId], references: [id], onDelete: Cascade)
-  /// La cotización del proveedor de donde sale el costo, si sale de una.
-  cotizacionId String?
-  cotizacion   Cotizacion? @relation(fields: [cotizacionId], references: [id], onDelete: SetNull)
-  titulo       String
+  numero          Int       @unique
+  clienteId       String
+  cliente         Cliente   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  /// De dónde sale el landed. El dólar también es el del costeo.
+  costeoId        String?
+  costeo          Costeo?   @relation(fields: [costeoId], references: [id], onDelete: SetNull)
+  titulo          String
   /// Una línea bajo el título: qué es y dónde se entrega.
-  descripcion  String?
-  lugarEntrega String?
+  descripcion     String?
+  lugarEntrega    String?
   /// Medida para el precio por unidad que ve el cliente: 722 m².
-  medida       Float?
-  unidadMedida String?
+  medida          Float?
+  unidadMedida    String?
   /// Qué incluye, en párrafos.
-  alcance      String?
+  alcance         String?
   /// BORRADOR, ENVIADA, ACEPTADA, RECHAZADA (src/lib/ofertas.ts).
-  estado       String      @default("BORRADOR")
-  fecha        DateTime    @default(now())
-  validezDias  Int
-  // El costeo: interno.
-  fobUsd             Float?
-  contenedores       Int     @default(0)
-  costoPorContenedor Float?
-  tipoCambio         Float?
-  margenPct          Float?
+  estado          String    @default("BORRADOR")
+  fecha           DateTime  @default(now())
+  validezDias     Int
+  /// Margen sobre el precio de venta, en % (25, no 0,25). Interno.
+  margenPct       Float?
   /// Si el dólar se mueve más que esto al pagar, el precio se ajusta. Vacío: precio fijo.
-  ajusteCambioPct    Float?
+  ajusteCambioPct Float?
   // Las condiciones que ve el cliente.
-  formaPago    String?
-  plazo        String?
+  formaPago       String?
+  plazo           String?
   /// Otras condiciones, una por línea.
-  condiciones  String?
+  condiciones     String?
   /// Lo que no incluye, una por línea.
-  noIncluye    String?
+  noIncluye       String?
   /// Párrafo de cierre.
-  cierre       String?
+  cierre          String?
   /// Por qué la rechazó o qué pidió cambiar.
-  nota         String?
-  enviadaEl    DateTime?
-  creadoEn      DateTime   @default(now())
-  actualizadoEn DateTime   @updatedAt
+  nota            String?
+  enviadaEl       DateTime?
+  creadoEn        DateTime  @default(now())
+  actualizadoEn   DateTime  @updatedAt
 
   lineas OfertaLinea[]
 
@@ -645,9 +641,9 @@ model Oferta {
 
 /// Lo que se entrega, sin precio por línea: el cliente compra el conjunto.
 model OfertaLinea {
-  id             String @id @default(cuid())
+  id             String  @id @default(cuid())
   ofertaId       String
-  oferta         Oferta @relation(fields: [ofertaId], references: [id], onDelete: Cascade)
+  oferta         Oferta  @relation(fields: [ofertaId], references: [id], onDelete: Cascade)
   /// Título bajo el que se agrupa: Estructura de acero, Revestimiento…
   grupo          String?
   descripcion    String
@@ -655,5 +651,70 @@ model OfertaLinea {
   /// Vacía cuando la cantidad es un texto: «Todos los necesarios».
   cantidad       Float?
   unidad         String?
-  posicion       Int    @default(0)
+  posicion       Int     @default(0)
+}
+
+/// El costeo (GESI-C): el landed estimado de una cotización, con el motor de
+/// Importa (src/lib/costing.ts). Congela su dólar; queda fijo cuando una
+/// oferta que sale de él se envía.
+model Costeo {
+  id                  String      @id @default(cuid())
+  /// Correlativo para el código GESI-C4.
+  numero              Int         @unique
+  nombre              String
+  /// La cotización de donde salen los productos y precios, si sale de una.
+  cotizacionId        String?
+  cotizacion          Cotizacion? @relation(fields: [cotizacionId], references: [id], onDelete: SetNull)
+  fecha               DateTime    @default(now())
+  /// Pesos por dólar, congelado.
+  tipoCambio          Float?
+  /// Cuántos contenedores: multiplica los costos «por contenedor».
+  contenedores        Int         @default(0)
+  /// Por zona franca: sin IVA de importación y arancel parejo de 0,5%.
+  viaZonaFranca       Boolean     @default(false)
+  /// Rango de pronóstico, como fracción (0,1 = ±10%). En cero, un solo número.
+  incertidumbrePrecio Float       @default(0)
+  incertidumbreCostos Float       @default(0)
+  notas               String?
+  creadoEn            DateTime    @default(now())
+  actualizadoEn       DateTime    @updatedAt
+
+  items   CosteoItem[]
+  costos  CosteoCosto[]
+  ofertas Oferta[]
+}
+
+/// Un producto del costeo, con el precio copiado de la cotización: si después
+/// se corrige la cotización, el costeo sigue diciendo lo que se calculó.
+model CosteoItem {
+  id             String  @id @default(cuid())
+  costeoId       String
+  costeo         Costeo  @relation(fields: [costeoId], references: [id], onDelete: Cascade)
+  nombre         String
+  cantidad       Float
+  unidad         String?
+  precioUnitario Float
+  /// USD o CLP.
+  moneda         String  @default("USD")
+  incoterm       String  @default("FOB")
+  /// Fracción: 0,06 = 6%.
+  arancel        Float   @default(0.06)
+  posicion       Int     @default(0)
+}
+
+/// Un costo de la importación, en su etapa del viaje (src/lib/incoterms.ts).
+model CosteoCosto {
+  id            String  @id @default(cuid())
+  costeoId      String
+  costeo        Costeo  @relation(fields: [costeoId], references: [id], onDelete: Cascade)
+  etapa         String
+  descripcion   String
+  /// MONTO (una cifra) o FOB, CFR, CIF (y entonces monto es un %).
+  base          String  @default("MONTO")
+  monto         Float
+  /// USD o CLP.
+  moneda        String  @default("USD")
+  /// El monto es por contenedor y se multiplica por los del costeo.
+  porContenedor Boolean @default(false)
+  posicion      Int     @default(0)
 }

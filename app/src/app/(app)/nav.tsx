@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 /** El menú sigue el proceso: primero comprar, después los datos que se reutilizan. */
 const ENLACES = [
   { href: '/compras', label: 'Compras' },
+  { href: '/costeos', label: 'Costeos' },
   { href: '/proveedores', label: 'Proveedores' },
   { href: '/productos', label: 'Productos' },
   { href: '/precios', label: 'Precios' },

@@ -9,26 +9,23 @@
 import { precioOferta, faltaParaPrecio, netoPorMedida, venceOferta, validezSugerida, renglones, porGrupo, lineasDesdeDesglose } from './ofertas'
 import { igual, grupo, terminar } from './prueba'
 
-const galpon = { fobUsd: 48459.93, contenedores: 3, costoPorContenedor: 8000, tipoCambio: 1035.9, margenPct: 25 }
+// El landed viene del costeo: FOB 48.459,93 + 3 × 8.000 (ver costeo.test.ts).
+const galpon = { landedUsd: 72459.93, tipoCambio: 1035.9, margenPct: 25 }
 
-grupo('Del FOB del proveedor al precio en pesos')
+grupo('Del landed del costeo al precio en pesos')
 const p = precioOferta(galpon)
-igual('cada contenedor suma su flete e internación al FOB: 48.459,93 + 3 × 8.000', p?.landedUsd, 72459.93)
 igual('el costo en pesos usa el dólar observado congelado', p?.costoClp, 75061241.487, 0.001)
 igual('el neto deja 25% de margen sobre el precio de venta', p?.neto, 100081655)
 igual('el IVA es 19% del neto', p?.iva, 19015514)
 igual('el total es neto más IVA', p?.total, 119097169)
 igual('el margen en pesos es neto menos costo', p?.margenClp, 25020414)
 igual('el margen es sobre el precio, no markup', Math.round((p!.margenClp / p!.neto) * 100), 25)
-igual('un contenedor más sube el precio en 8.000 dólares con margen', precioOferta({ ...galpon, contenedores: 4 })!.neto - p!.neto, Math.round((8000 * 1035.9) / 0.75), 1)
-igual('sin contenedores el landed es el FOB', precioOferta({ ...galpon, contenedores: 0, costoPorContenedor: null })?.landedUsd, 48459.93)
+igual('8.000 dólares más de landed suben el neto en 8.000 × dólar ÷ 0,75', precioOferta({ ...galpon, landedUsd: 80459.93 })!.neto - p!.neto, Math.round((8000 * 1035.9) / 0.75), 1)
 
 grupo('Sin un dato no hay precio, y se dice cuál')
-igual('sin FOB', faltaParaPrecio({ ...galpon, fobUsd: null }), 'Falta el FOB del proveedor')
+igual('sin costeo', faltaParaPrecio({ ...galpon, landedUsd: null }), 'Falta el costeo completo: el landed sale de ahí')
 igual('sin dólar', faltaParaPrecio({ ...galpon, tipoCambio: null }), 'Falta el dólar observado')
-igual('con contenedores pero sin su costo', faltaParaPrecio({ ...galpon, costoPorContenedor: null }), 'Falta el costo por contenedor')
 igual('un margen de 100% no existe', precioOferta({ ...galpon, margenPct: 100 }), null)
-igual('medio contenedor no existe', faltaParaPrecio({ ...galpon, contenedores: 2.5 }), 'Falta cuántos contenedores son')
 
 grupo('Lo que ve el cliente')
 igual('el galpón de 722 m² sale a $138.617 neto por m²', netoPorMedida(100081655, 722), 138617)

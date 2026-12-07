@@ -13,6 +13,7 @@ import { nombresCortos } from '@/lib/proveedores'
 import { numero, fecha, conUnidad } from '@/lib/formato'
 import { invitarProveedor, marcarDeclino, registrarPago, cambiarEtapa, guardarMedida, subirCotizacion, anularOrden } from '@/app/acciones/compras'
 import { hayLectorIa } from '@/lib/leer-cotizacion'
+import { costearCotizacion } from '@/app/acciones/costeos'
 
 export const dynamic = 'force-dynamic'
 
@@ -164,9 +165,9 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
                           {i.cotizacion ? 'Editar cotización' : 'Registrar cotización'}
                         </Link>
                         {i.cotizacion && (
-                          <Link href={`/ofertas?cotizacion=${i.cotizacion.id}`} className="btn btn-neutro !py-1 !text-xs">
-                            Ofertar al cliente
-                          </Link>
+                          <form action={costearCotizacion.bind(null, i.cotizacion.id)}>
+                            <button className="btn btn-neutro !py-1 !text-xs">Costear</button>
+                          </form>
                         )}
                         {!i.cotizacion && !i.declino && i.enviadaEl && (
                           <form action={marcarDeclino.bind(null, c.id, i.id)}>

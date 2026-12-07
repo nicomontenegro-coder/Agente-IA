@@ -8,6 +8,7 @@ import { ETAPAS_CLIENTE, ETIQUETA_ETAPA, AYUDA_ETAPA, CANALES_GESTION, etapaEfec
 import { codigo } from '@/lib/codigos'
 import { numero } from '@/lib/formato'
 import { precioOferta, ETIQUETA_ESTADO_OFERTA, type EstadoOferta } from '@/lib/ofertas'
+import { INCLUDE_PRECIO_OFERTA, costoDeOferta } from '@/lib/costeo-db'
 import { guardarCliente, registrarGestion, guardarSucursal, quitarSucursal } from '@/app/acciones/clientes'
 import Link from 'next/link'
 import { posiblesDuplicados } from '@/lib/duplicados-clientes'
@@ -20,7 +21,7 @@ const MEDIO: Record<string, string> = Object.fromEntries(CANALES_GESTION.map((c)
 export default async function PaginaCliente({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const [c, canales] = await Promise.all([
-    id === 'nuevo' ? null : db.cliente.findUnique({ where: { id }, include: { canal: true, gestiones: { orderBy: { fecha: 'desc' }, include: { sucursal: true } }, sucursales: { orderBy: { creadoEn: 'asc' } }, ofertas: { orderBy: { numero: 'desc' } } } }),
+    id === 'nuevo' ? null : db.cliente.findUnique({ where: { id }, include: { canal: true, gestiones: { orderBy: { fecha: 'desc' }, include: { sucursal: true } }, sucursales: { orderBy: { creadoEn: 'asc' } }, ofertas: { orderBy: { numero: 'desc' }, include: INCLUDE_PRECIO_OFERTA } } }),
     db.canalVenta.findMany({ orderBy: [{ posicion: 'asc' }, { nombre: 'asc' }] })
   ])
   if (id !== 'nuevo' && !c) notFound()
@@ -107,7 +108,7 @@ export default async function PaginaCliente({ params }: { params: Promise<{ id: 
           ) : (
             <ul className="space-y-1 text-sm">
               {c.ofertas.map((o) => {
-                const p = precioOferta(o)
+                const p = precioOferta(costoDeOferta(o))
                 return (
                   <li key={o.id} className="flex flex-wrap gap-x-3 border-t border-[var(--borde)] pt-1 first:border-0 first:pt-0">
                     <Link href={`/ofertas/${o.id}`} className="font-medium text-[var(--acento)] hover:underline num">
