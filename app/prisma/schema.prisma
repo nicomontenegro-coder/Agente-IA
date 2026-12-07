@@ -248,6 +248,7 @@ model Cotizacion {
   lineas   CotizacionLinea[]
   desglose CotizacionDesglose[]
   ordenes  OrdenCompra[]
+  ofertas  Oferta[]
 }
 
 /// El detalle con que el proveedor arma su precio (su cubicación). Se guarda
@@ -550,6 +551,7 @@ model Cliente {
   actualizadoEn DateTime    @updatedAt
   gestiones     Gestion[]
   sucursales    Sucursal[]
+  ofertas       Oferta[]
 }
 
 /// Un local del cliente: dónde se entrega y con quién se habla ahí. La empresa
@@ -584,4 +586,74 @@ model Gestion {
   creadoEn  DateTime @default(now())
 
   @@index([clienteId, fecha])
+}
+
+// ───────────────────────────── La venta ─────────────────────────────
+
+/// La oferta al cliente (GESI-OF). Congela el costo, el dólar y el margen con
+/// que se calculó: si mañana sube el dólar, lo ofrecido no cambia.
+/// El costo y el margen son internos: el documento del cliente no los muestra.
+model Oferta {
+  id           String      @id @default(cuid())
+  /// Correlativo para el código GESI-OF3.
+  numero       Int         @unique
+  clienteId    String
+  cliente      Cliente     @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  /// La cotización del proveedor de donde sale el costo, si sale de una.
+  cotizacionId String?
+  cotizacion   Cotizacion? @relation(fields: [cotizacionId], references: [id], onDelete: SetNull)
+  titulo       String
+  /// Una línea bajo el título: qué es y dónde se entrega.
+  descripcion  String?
+  lugarEntrega String?
+  /// Medida para el precio por unidad que ve el cliente: 722 m².
+  medida       Float?
+  unidadMedida String?
+  /// Qué incluye, en párrafos.
+  alcance      String?
+  /// BORRADOR, ENVIADA, ACEPTADA, RECHAZADA (src/lib/ofertas.ts).
+  estado       String      @default("BORRADOR")
+  fecha        DateTime    @default(now())
+  validezDias  Int
+  // El costeo: interno.
+  fobUsd             Float?
+  contenedores       Int     @default(0)
+  costoPorContenedor Float?
+  tipoCambio         Float?
+  margenPct          Float?
+  /// Si el dólar se mueve más que esto al pagar, el precio se ajusta. Vacío: precio fijo.
+  ajusteCambioPct    Float?
+  // Las condiciones que ve el cliente.
+  formaPago    String?
+  plazo        String?
+  /// Otras condiciones, una por línea.
+  condiciones  String?
+  /// Lo que no incluye, una por línea.
+  noIncluye    String?
+  /// Párrafo de cierre.
+  cierre       String?
+  /// Por qué la rechazó o qué pidió cambiar.
+  nota         String?
+  enviadaEl    DateTime?
+  creadoEn      DateTime   @default(now())
+  actualizadoEn DateTime   @updatedAt
+
+  lineas OfertaLinea[]
+
+  @@index([clienteId])
+}
+
+/// Lo que se entrega, sin precio por línea: el cliente compra el conjunto.
+model OfertaLinea {
+  id             String @id @default(cuid())
+  ofertaId       String
+  oferta         Oferta @relation(fields: [ofertaId], references: [id], onDelete: Cascade)
+  /// Título bajo el que se agrupa: Estructura de acero, Revestimiento…
+  grupo          String?
+  descripcion    String
+  especificacion String?
+  /// Vacía cuando la cantidad es un texto: «Todos los necesarios».
+  cantidad       Float?
+  unidad         String?
+  posicion       Int    @default(0)
 }

@@ -163,6 +163,11 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
                         <Link href={`/compras/${c.id}/cotizacion/${i.id}`} className="btn btn-neutro !py-1 !text-xs">
                           {i.cotizacion ? 'Editar cotización' : 'Registrar cotización'}
                         </Link>
+                        {i.cotizacion && (
+                          <Link href={`/ofertas?cotizacion=${i.cotizacion.id}`} className="btn btn-neutro !py-1 !text-xs">
+                            Ofertar al cliente
+                          </Link>
+                        )}
                         {!i.cotizacion && !i.declino && i.enviadaEl && (
                           <form action={marcarDeclino.bind(null, c.id, i.id)}>
                             <button className="btn btn-neutro !py-1 !text-xs">Declinó</button>

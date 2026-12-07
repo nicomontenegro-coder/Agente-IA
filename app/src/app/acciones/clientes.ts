@@ -164,6 +164,8 @@ export async function fusionarClientes(destinoId: string, origenId: string, _e: 
     // El RUT es único: se suelta del origen antes de pasarlo al destino.
     db.cliente.update({ where: { id: origen.id }, data: { rut: null } }),
     db.gestion.updateMany({ where: { clienteId: origen.id }, data: { clienteId: destino.id } }),
+    // Las ofertas tienen número y no se pierden: pasan a la ficha que queda.
+    db.oferta.updateMany({ where: { clienteId: origen.id }, data: { clienteId: destino.id } }),
     db.cliente.update({ where: { id: destino.id }, data: { ...resultado, nombre: resultado.nombre ?? destino.nombre, etapa: resultado.etapa ?? destino.etapa } }),
     db.gestion.create({ data: { clienteId: destino.id, medio: 'NOTA', texto: `Fusionado con «${origen.nombre}»${origen.rut ? ` (RUT ${origen.rut})` : ''}: sus datos y gestiones quedaron en esta ficha` } }),
     db.cliente.delete({ where: { id: origen.id } })

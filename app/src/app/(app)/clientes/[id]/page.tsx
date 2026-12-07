@@ -4,7 +4,10 @@ import { Encabezado, Volver } from '@/componentes/ui'
 import FormAccion from '@/componentes/form-accion'
 import { db } from '@/lib/db'
 import { fecha, fechaInput } from '@/lib/formato'
-import { ETAPAS_CLIENTE, ETIQUETA_ETAPA, AYUDA_ETAPA, CANALES_GESTION } from '@/lib/embudo'
+import { ETAPAS_CLIENTE, ETIQUETA_ETAPA, AYUDA_ETAPA, CANALES_GESTION, etapaEfectiva } from '@/lib/embudo'
+import { codigo } from '@/lib/codigos'
+import { numero } from '@/lib/formato'
+import { precioOferta, ETIQUETA_ESTADO_OFERTA, type EstadoOferta } from '@/lib/ofertas'
 import { guardarCliente, registrarGestion, guardarSucursal, quitarSucursal } from '@/app/acciones/clientes'
 import Link from 'next/link'
 import { posiblesDuplicados } from '@/lib/duplicados-clientes'
@@ -17,10 +20,11 @@ const MEDIO: Record<string, string> = Object.fromEntries(CANALES_GESTION.map((c)
 export default async function PaginaCliente({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const [c, canales] = await Promise.all([
-    id === 'nuevo' ? null : db.cliente.findUnique({ where: { id }, include: { canal: true, gestiones: { orderBy: { fecha: 'desc' }, include: { sucursal: true } }, sucursales: { orderBy: { creadoEn: 'asc' } } } }),
+    id === 'nuevo' ? null : db.cliente.findUnique({ where: { id }, include: { canal: true, gestiones: { orderBy: { fecha: 'desc' }, include: { sucursal: true } }, sucursales: { orderBy: { creadoEn: 'asc' } }, ofertas: { orderBy: { numero: 'desc' } } } }),
     db.canalVenta.findMany({ orderBy: [{ posicion: 'asc' }, { nombre: 'asc' }] })
   ])
   if (id !== 'nuevo' && !c) notFound()
+  const efectiva = c ? etapaEfectiva(c.etapa, c.ofertas) : null
   const duplicados = c ? posiblesDuplicados(c, await db.cliente.findMany({ select: { id: true, nombre: true, rut: true } })) : []
   const campo = (name: string, etiqueta: string, valor: string | null | undefined, extra?: { tipo?: string; placeholder?: string; ancho?: boolean }) => (
     <label className={`text-sm space-y-1 ${extra?.ancho ? 'sm:col-span-2' : ''}`}>
@@ -86,6 +90,41 @@ export default async function PaginaCliente({ params }: { params: Promise<{ id: 
           {campo('proximaFecha', 'Fecha', c?.proximaFecha ? fechaInput(c.proximaFecha) : null, { tipo: 'date' })}
         </section>
       </FormAccion>
+
+      {c && (
+        <section className="panel p-4 space-y-3" aria-label="Ofertas">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold text-sm">Ofertas</h2>
+              {efectiva?.origen && <p className="text-xs text-[var(--texto-tenue)]">Etapa {ETIQUETA_ETAPA[efectiva.etapa]}: {efectiva.origen.toLowerCase()}.</p>}
+            </div>
+            <Link href={`/ofertas?cliente=${c.id}`} className="btn btn-neutro !py-1 !text-xs">
+              Nueva oferta
+            </Link>
+          </div>
+          {c.ofertas.length === 0 ? (
+            <p className="text-sm text-[var(--texto-suave)]">Sin ofertas.</p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {c.ofertas.map((o) => {
+                const p = precioOferta(o)
+                return (
+                  <li key={o.id} className="flex flex-wrap gap-x-3 border-t border-[var(--borde)] pt-1 first:border-0 first:pt-0">
+                    <Link href={`/ofertas/${o.id}`} className="font-medium text-[var(--acento)] hover:underline num">
+                      {codigo('oferta', o.numero)}
+                    </Link>
+                    <span>{o.titulo}</span>
+                    <span className="num">{p ? `$${numero(p.total, 0)} con IVA` : 'sin precio'}</span>
+                    <span className="text-[var(--texto-suave)]">
+                      {ETIQUETA_ESTADO_OFERTA[o.estado as EstadoOferta] ?? o.estado} · {fecha(o.fecha)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {c && (
         <section className="panel p-4 space-y-3" aria-label="Sucursales">
