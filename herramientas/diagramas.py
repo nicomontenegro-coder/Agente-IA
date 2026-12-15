@@ -77,6 +77,27 @@ def fin(cx, cy, etiqueta=None, abajo=True):
         s += texto(cx, cy + 32, etiqueta, 11) if abajo else texto(cx + 24, cy, etiqueta, 11, ancla='start')
     return s
 
+def reloj(cx, cy, interrumpe=False):
+    """Evento de temporizador de BPMN: se dispara cuando llega una fecha o vence un plazo.
+    Pegado al borde de una tarea es un evento de borde; con línea cortada no interrumpe la tarea."""
+    g = '' if interrumpe else ' stroke-dasharray="4,2.5"'
+    s = (f'<circle cx="{cx}" cy="{cy}" r="17" fill="#ffffff" stroke="{TINTA}" stroke-width="1.6"{g}/>'
+         f'<circle cx="{cx}" cy="{cy}" r="13" fill="#ffffff" stroke="{TINTA}" stroke-width="1.2"{g}/>'
+         f'<circle cx="{cx}" cy="{cy}" r="9" fill="#ffffff" stroke="{TINTA}" stroke-width="1.3"/>')
+    for k in range(12):
+        import math
+        ang = math.pi * 2 * k / 12
+        s += f'<path d="M{cx + 7 * math.cos(ang):.1f},{cy + 7 * math.sin(ang):.1f} L{cx + 9 * math.cos(ang):.1f},{cy + 9 * math.sin(ang):.1f}" stroke="{TINTA}" stroke-width="1"/>'
+    return s + f'<path d="M{cx},{cy - 6} L{cx},{cy} L{cx + 4},{cy + 2}" fill="none" stroke="{TINTA}" stroke-width="1.4"/>'
+
+def propuesta(x, cy, lineas, w=124, h=50):
+    """Tarea propuesta, todavía sin confirmar: borde cortado."""
+    return caja(x, cy - h / 2, w, h, lineas, fondo='#fff7ed', borde='#b45309', tam=11.5, guion='6,4')
+
+def mensaje(puntos, etiqueta=None, ex=0, ey=0):
+    """Flujo de mensaje: lo que cruza de una organización a otra (GESI → proveedor, GESI → cliente)."""
+    return flecha(puntos, etiqueta, ex, ey, color=SUAVE, guion='5,4', tam=10)
+
 def compuerta(cx, cy, pregunta):
     d = 26
     return (f'<polygon points="{cx},{cy - d} {cx + d},{cy} {cx},{cy + d} {cx - d},{cy}" fill="#fff8e1" stroke="#b7791f" stroke-width="1.8"/>'
@@ -444,7 +465,7 @@ CARRILES_P2P = [('Nico', 80, 230, '#f3f7fb'), ('Agente GESI', 230, 360, '#ffffff
                 ('Terceros', 490, 640, '#ffffff')]
 
 def bpmn_p2p_1():
-    W, H = 1840, 770
+    W, H = 1840, 800
     s = lienzo(W, H, 'BPMN — Comprar (P2P), parte 1 de 2: de la necesidad a la orden de compra', 'Confirmado por Nico el 23-11-2026 · cada carril dice quién hace el paso')
     s += pool(20, 1820, CARRILES_P2P, 'Comprar (P2P)')
     s.append(texto(85, 610, ['(banco, certificadora,', 'agencia de inspección)'], 9.5, ancla='start', color=SUAVE))
@@ -455,6 +476,8 @@ def bpmn_p2p_1():
           flecha([(434, a), (447, a), (447, n), (468, n)]), tarea(470, n, ['Aprobar y', 'enviar RFQ']),
           flecha([(594, n), (607, n), (607, p), (628, p)]), tarea(630, p, ['Cotizar, con', 'certificados']),
           flecha([(754, p), (767, p), (767, a), (788, a)]), tarea(790, a, ['Evaluar', 'cotizaciones'], w=140, h=60, sub=True, resalte=True),
+          reloj(736, p - 26), flecha([(736, p - 43), (736, a + 25)]), propuesta(626, a, ['Recordar al', 'proveedor'], w=130),
+          mensaje([(656, a + 25), (656, p - 26)]),
           flecha([(930, a), (950, a), (950, n), (972, n)]), compuerta(1000, n, '¿Muestra o certificación local?'),
           flecha([(1000, n + 26), (1000, p - 28)], 'Sí', 16, 60), tarea(938, p, ['Enviar', 'muestra']),
           flecha([(1062, p), (1162, p), (1162, t - 28)]), tarea(1100, t, ['Ensayar y', 'certificar'], sub=True),
@@ -468,13 +491,14 @@ def bpmn_p2p_1():
     s.append(texto(40, 675, 'Notas', 14, 'bold', ancla='start'))
     notas = ['Buscar proveedores [+]: por familia de productos. Filtros: sin certificados pertinentes, o no acepta carta de crédito → eliminado.',
              'Evaluar cotizaciones [+]: formato, filtros, landed cost y puntaje (más tipos de certificado: calidad, cumplimiento, gestión → más puntaje).',
-             'Ensayar y certificar [+]: solo si el producto exige certificación local en Chile (por ejemplo, Bureau Veritas).']
+             'Ensayar y certificar [+]: solo si el producto exige certificación local en Chile (por ejemplo, Bureau Veritas).',
+             'Reloj (propuesto, por confirmar): si vence el plazo de respuesta de la RFQ (o 7 días sin plazo) y no hay cotización, el agente le recuerda al proveedor. No cancela la espera.']
     for k, tx in enumerate(notas):
         s.append(texto(40, 705 + k * 24, '• ' + tx, 12.5, ancla='start'))
     return guardar('bpmn-p2p-1', s, W, H)
 
 def bpmn_p2p_2():
-    W, H = 2100, 770
+    W, H = 2100, 800
     s = lienzo(W, H, 'BPMN — Comprar (P2P), parte 2 de 2: de la orden de compra al cierre', 'El segundo pago se libera contra la inspección de la carga y los documentos de embarque')
     s += pool(20, 2080, CARRILES_P2P, 'Comprar (P2P)')
     s.append(texto(85, 610, ['(banco, certificadora,', 'agencia de inspección)'], 9.5, ancla='start', color=SUAVE))
@@ -487,6 +511,8 @@ def bpmn_p2p_2():
           flecha([(544, n), (662, n), (662, p - 28)]),
           flecha([(422, t), (662, t), (662, p + 28)]),
           tarea(600, p, ['Producir']),
+          reloj(686, p - 26), flecha([(686, p - 43), (686, a + 25)]), propuesta(676, a, ['Consultar', 'el embarque'], w=124),
+          mensaje([(716, a + 25), (716, p - 26)]),
           flecha([(724, p), (812, p), (812, t - 28)]), tarea(750, t, ['Inspeccionar', 'la carga']),
           flecha([(874, t), (920, t), (920, n + 26)]), compuerta(920, n, '¿Inspección OK?'),
           flecha([(894, n), (852, n)], 'No', 0, -12), fin(834, n, ['Reclamo y', 'corrección']),
@@ -503,7 +529,8 @@ def bpmn_p2p_2():
     s.append(texto(40, 675, 'Notas', 14, 'bold', ancla='start'))
     notas = ['Documentos de embarque: BL, factura comercial, packing list, certificado de origen (arancel 0 % con tratado) y certificado de inspección.',
              'Importación [+] es su propio proceso: tránsito, aduana, retiro y transporte a bodega.',
-             'Calce de 3 vías: se comparan la OC, lo recibido y la factura antes de cerrar la compra.']
+             'Calce de 3 vías: se comparan la OC, lo recibido y la factura antes de cerrar la compra.',
+             'Reloj (propuesto, por confirmar): si pasa la fecha de embarque (ETD) de la OC y no hay aviso de embarque, al día siguiente el agente le pregunta al proveedor. No cancela la producción.']
     for k, tx in enumerate(notas):
         s.append(texto(40, 705 + k * 24, '• ' + tx, 12.5, ancla='start'))
     return guardar('bpmn-p2p-2', s, W, H)
@@ -855,7 +882,7 @@ def modelo_clientes():
     return guardar('modelo-clientes', s, W, H)
 
 def bpmn_vender():
-    W, H = 1900, 800
+    W, H = 1900, 830
     s = lienzo(W, H, 'BPMN — Vender (O2C), parte 1: del prospecto a la cotización aceptada', 'Borrador · verde: ya existe en la app · naranjo: lo que sigue')
     carriles = [('Nico', 80, 230, '#f3f7fb'), ('Agente GESI', 230, 360, '#ffffff'), ('Cliente', 360, 490, '#f3f7fb')]
     s += pool(20, 1880, carriles, 'Vender (O2C)')
@@ -869,6 +896,10 @@ def bpmn_vender():
           flecha([(578, n + 26), (578, a - 30)], 'Sí', 14, 40), caja(500, a - 30, 160, 60, ['Preparar cotización', 'precio de su canal'], fondo='#fff7ed', borde='#b45309'),
           flecha([(660, a), (720, a), (720, n), (738, n)]), caja(740, n - 30, 150, 60, ['Aprobar y', 'enviar cotización'], fondo='#fff7ed', borde='#b45309'),
           flecha([(890, n), (930, n), (930, c), (968, c)]), caja(970, c - 30, 150, 60, ['Evaluar', 'cotización'], fondo='#ffffff'),
+          reloj(1000, c - 30), flecha([(1000, c - 47), (1000, a + 25)]), propuesta(950, a, ['Hacer', 'seguimiento'], w=150),
+          mensaje([(1080, a + 25), (1080, c - 30)]),
+          reloj(492, n + 30), flecha([(492, n + 47), (492, 212), (450, 212), (450, a - 25)]), propuesta(320, a, ['Avisar a Nico:', 'toca la gestión'], w=150),
+          flecha([(380, a - 25), (380, n + 30)]),
           flecha([(1120, c), (1160, c), (1160, n), (1202, n)]), compuerta(1228, n, '¿Acepta?'),
           flecha([(1254, n), (1320, n)], 'Sí', 0, -12), fin(1340, n, ['Ganado', '→ pedido']),
           flecha([(1228, n + 26), (1228, a - 30)], 'Pide descuento', -62, 8), caja(1150, a - 30, 160, 60, ['Negociar dentro', 'del margen mínimo'], fondo='#fff7ed', borde='#b45309'),
@@ -880,7 +911,9 @@ def bpmn_vender():
              'Contactar o visitar: cada gestión queda en el historial del cliente; el cambio de etapa del embudo también, con su motivo. Ya existe.',
              'Preparar cotización: el precio sale de la lista de venta (Precios) según el canal del cliente. El agente la arma; Nico la aprueba. Lo que sigue.',
              'Negociar: el descuento no puede cruzar el margen mínimo de la lista de venta (descuento máximo por producto). Lo que sigue.',
-             'Etapas del embudo que se marcan solas: Cotizado al enviar la cotización, Ganado al aceptarla.']
+             'Etapas del embudo que se marcan solas: Cotizado al enviar la cotización, Ganado al aceptarla.',
+             'Reloj en Contactar (propuesto, por confirmar): el día de la próxima acción anotada en la gestión, el agente le avisa a Nico que toca contactar.',
+             'Reloj en Evaluar cotización (propuesto, por confirmar): 2 días antes de que venza la validez de la oferta, el agente le hace seguimiento al cliente. No cancela la espera.']
     for k, tx in enumerate(notas):
         s.append(texto(40, 565 + k * 24, '• ' + tx, 12.5, ancla='start'))
     return guardar('bpmn-vender', s, W, H)
