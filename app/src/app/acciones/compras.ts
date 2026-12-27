@@ -6,6 +6,10 @@ import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { siguienteNumero, compraCompleta } from '@/lib/compras-db'
 import { validarCambio, validarAnulacion } from '@/lib/compra'
+import { validarEstadoCotizacion, estadoAlEmitirOc } from '@/lib/estado-cotizacion'
+import { pagosAlEmitir } from '@/lib/pagos'
+import { totalesOrden } from '@/lib/documentos'
+import { codigo } from '@/lib/codigos'
 import { INCOTERM_LABEL } from '@/lib/incoterms'
 import { leerNumero } from '@/lib/numeros'
 import { guardarPdf, esPdf, MAXIMO_PDF } from '@/lib/archivos'
@@ -349,6 +353,8 @@ export async function emitirOrden(compraId: string, cotizacionId: string, _e: Es
   if (faltan.length) return { error: `Falta el precio de: ${faltan.map((l) => l.descripcion).join(', ')}. Complétalo en la cotización para emitir la OC` }
   const formaPago = texto(datos.get('formaPago'))
   if (formaPago !== 'CARTA_CREDITO' && formaPago !== 'TT') return { error: 'Selecciona la forma de pago' }
+  const seleccion = estadoAlEmitirOc(cot.estado)
+  if (!seleccion.ok) return { error: seleccion.error }
 
   const o = await db.ordenCompra.create({
     data: {
@@ -377,8 +383,21 @@ export async function emitirOrden(compraId: string, cotizacionId: string, _e: Es
           posicion: i
         }))
       }
-    }
+    },
+    include: { lineas: true }
   })
+  // Emitir es la decisión: la cotización queda seleccionada y los pagos, programados.
+  await db.cotizacion.update({ where: { id: cotizacionId }, data: { estado: seleccion.estado, motivoEstado: `Se emitió la OC ${codigo('orden', o.numero)}`, estadoEn: new Date() } })
+  const empresa = await db.empresa.findFirst()
+  const programados = pagosAlEmitir({
+    fecha: o.fecha,
+    etd: o.etd,
+    formaPago,
+    anticipoPct: o.anticipoPct,
+    total: totalesOrden(o.lineas, o.descuentoPct).total,
+    anticipoPorDefecto: empresa?.anticipoPct
+  })
+  await db.pago.createMany({ data: programados.map((p) => ({ ordenId: o.id, tipo: p.tipo, monto: p.monto, vencimiento: p.vencimiento, nota: p.nota })) })
   refrescar(compraId)
   redirect(`/imprimir/oc/${o.id}`)
 }
@@ -388,20 +407,59 @@ export async function anularOrden(compraId: string, ordenId: string, _e: EstadoF
   const o = await db.ordenCompra.findUnique({ where: { id: ordenId }, include: { pagos: true } })
   if (!o || o.compraId !== compraId) return { error: 'La orden no corresponde a esta compra' }
   const motivo = texto(datos.get('motivo'))
-  const error = validarAnulacion({ anulada: !!o.anuladaEl, pagos: o.pagos.length }, motivo)
+  // Solo cuenta lo pagado: lo programado y sin pagar se borra con la anulación.
+  const error = validarAnulacion({ anulada: !!o.anuladaEl, pagos: o.pagos.filter((p) => p.fecha).length }, motivo)
   if (error) return { error }
   await db.ordenCompra.update({ where: { id: ordenId }, data: { anuladaEl: new Date(), motivoAnulacion: motivo } })
+  await db.pago.deleteMany({ where: { ordenId, fecha: null } })
+  // La cotización deja de estar seleccionada: vuelve a evaluada, con el motivo.
+  await db.cotizacion.update({ where: { id: o.cotizacionId }, data: { estado: 'EVALUADA', motivoEstado: `Se anuló la OC ${codigo('orden', o.numero)}: ${motivo}`, estadoEn: new Date() } })
   refrescar(compraId)
   revalidatePath(`/imprimir/oc/${ordenId}`)
   return { ok: 'Orden anulada' }
 }
 
+/**
+ * Registra que se pagó. Si el pago estaba programado (al emitir la OC), se
+ * marca ese, sin crear otro: el mismo anticipo no puede quedar dos veces.
+ */
 export async function registrarPago(compraId: string, ordenId: string, _e: EstadoForm, datos: FormData): Promise<EstadoForm> {
   const tipo = texto(datos.get('tipo'))
   if (!tipo || !['CARTA_CREDITO', 'ANTICIPO', 'SALDO'].includes(tipo)) return { error: 'Selecciona el tipo de pago' }
-  await db.pago.create({ data: { ordenId, tipo, monto: numero(datos.get('monto')), fecha: fechaDe(datos.get('fecha')) ?? new Date(), nota: texto(datos.get('nota')) } })
+  const monto = numero(datos.get('monto'))
+  const fecha = fechaDe(datos.get('fecha')) ?? new Date()
+  const nota = texto(datos.get('nota'))
+  const programado = await db.pago.findFirst({ where: { ordenId, tipo, fecha: null }, orderBy: { vencimiento: 'asc' } })
+  if (programado) {
+    await db.pago.update({ where: { id: programado.id }, data: { fecha, ...(monto != null ? { monto } : {}), ...(nota ? { nota } : {}) } })
+  } else {
+    await db.pago.create({ data: { ordenId, tipo, monto, fecha, vencimiento: fecha, nota } })
+  }
   refrescar(compraId)
   return { ok: 'Pago registrado' }
+}
+
+/** Corrige cuándo vence un pago programado: el banco o el proveedor movieron la fecha. */
+export async function cambiarVencimiento(compraId: string, pagoId: string, _e: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const vencimiento = fechaDe(datos.get('vencimiento'))
+  if (!vencimiento) return { error: 'Elige la fecha' }
+  await db.pago.update({ where: { id: pagoId }, data: { vencimiento } })
+  refrescar(compraId)
+  return { ok: 'Vencimiento cambiado' }
+}
+
+/** Cambia el estado de una cotización (Lección 2), con su motivo. */
+export async function cambiarEstadoCotizacion(compraId: string, cotizacionId: string, _e: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const cot = await db.cotizacion.findUnique({ where: { id: cotizacionId }, include: { invitacion: true } })
+  if (!cot || cot.invitacion.compraId !== compraId) return { error: 'La cotización no corresponde a esta compra' }
+  const a = texto(datos.get('estado')) ?? ''
+  const motivo = texto(datos.get('motivo'))
+  const otra = await db.cotizacion.count({ where: { estado: 'SELECCIONADA', id: { not: cotizacionId }, invitacion: { compraId } } })
+  const error = validarEstadoCotizacion(cot.estado, a, motivo, otra > 0)
+  if (error) return { error }
+  await db.cotizacion.update({ where: { id: cotizacionId }, data: { estado: a, motivoEstado: motivo, estadoEn: new Date() } })
+  refrescar(compraId)
+  return { ok: 'Estado cambiado' }
 }
 
 /** Cambio de etapa a mano, comparado contra la etapa que vale (no la guardada). */

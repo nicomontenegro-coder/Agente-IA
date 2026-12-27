@@ -30,7 +30,8 @@ const leer = (id: string) => db.compra.findUnique({ where: { id }, include: INCL
 export function hechosDe(c: CompraFila): HechosCompra {
   // Una OC anulada no cuenta: la compra vuelve a la etapa que tenía sin ella.
   const vigentes = c.ordenes.filter((o) => !o.anuladaEl)
-  const pagos = vigentes.flatMap((o) => o.pagos)
+  // Solo lo pagado mueve la etapa: lo programado al emitir la OC todavía no salió.
+  const pagos = vigentes.flatMap((o) => o.pagos).filter((p) => p.fecha)
   return {
     invitacionesEnviadas: c.invitaciones.filter((i) => i.enviadaEl).length,
     cotizacionesRecibidas: c.invitaciones.filter((i) => i.cotizacion).length,
@@ -133,4 +134,11 @@ export async function ultimoNumero(tipo: 'compra' | 'orden'): Promise<number> {
       ? (await db.ordenCompra.aggregate({ _max: { numero: true } }))._max.numero ?? 0
       : (await db.compra.aggregate({ _max: { numero: true } }))._max.numero ?? 0
   return Math.max(contador, enTabla)
+}
+
+/** Todas las compras completas, para los reportes: la misma lectura que la ficha. */
+export async function comprasCompletas(hoy = new Date()) {
+  const ids = await db.compra.findMany({ orderBy: { numero: 'desc' }, select: { id: true } })
+  const cs = await Promise.all(ids.map((x) => compraCompleta(x.id, hoy)))
+  return cs.filter((c): c is CompraCompleta => c != null)
 }

@@ -10,8 +10,10 @@ import { codigo } from '@/lib/codigos'
 import { ETIQUETA_ETAPA, ETAPAS_COMPRA, SIGUE_ETAPA } from '@/lib/compra'
 import { totalesOrden } from '@/lib/documentos'
 import { nombresCortos } from '@/lib/proveedores'
-import { numero, fecha, conUnidad } from '@/lib/formato'
-import { invitarProveedor, marcarDeclino, registrarPago, cambiarEtapa, guardarMedida, subirCotizacion, anularOrden } from '@/app/acciones/compras'
+import { numero, fecha, conUnidad, fechaInput } from '@/lib/formato'
+import { estadoPago } from '@/lib/pagos'
+import { ETIQUETA_COTIZACION, ESTADOS_COTIZACION, type EstadoCotizacion } from '@/lib/estado-cotizacion'
+import { invitarProveedor, marcarDeclino, registrarPago, cambiarEtapa, guardarMedida, subirCotizacion, anularOrden, cambiarVencimiento, cambiarEstadoCotizacion } from '@/app/acciones/compras'
 import { hayLectorIa } from '@/lib/leer-cotizacion'
 import { costearCotizacion } from '@/app/acciones/costeos'
 
@@ -22,6 +24,7 @@ const TIPO_PAGO: Record<string, string> = { CARTA_CREDITO: 'Carta de crédito ab
 export default async function PaginaCompra({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const c = await compraCompleta(id)
+  const hoy = new Date()
   if (!c) notFound()
 
   // Para invitar: primero los proveedores que trabajan las familias de estos productos.
@@ -338,6 +341,38 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
                 ))}
               </tr>
               <tr>
+                <td className="text-sm">
+                  Estado
+                  <div className="text-xs text-[var(--texto-tenue)]">Recibida → Evaluada → Seleccionada; descartar pide motivo</div>
+                </td>
+                {respondidas.map((i) => {
+                  const q = i.cotizacion!
+                  const est = q.estado as EstadoCotizacion
+                  return (
+                    <td key={i.id} className="text-right text-sm align-top">
+                      <Chip tono={est === 'SELECCIONADA' ? 'ok' : est === 'DESCARTADA' ? 'malo' : 'neutro'}>{ETIQUETA_COTIZACION[est] ?? q.estado}</Chip>
+                      {q.motivoEstado && <div className="text-xs text-[var(--texto-suave)] pt-1">{q.motivoEstado}</div>}
+                      <details className="text-left pt-1">
+                        <summary className="cursor-pointer text-xs text-[var(--texto-suave)] text-right">Cambiar estado</summary>
+                        <FormAccion accion={cambiarEstadoCotizacion.bind(null, c.id, q.id)} etiqueta="Cambiar" clase="space-y-2 pt-1">
+                          <select name="estado" className="campo" defaultValue="">
+                            <option value="" disabled>
+                              Elegir…
+                            </option>
+                            {ESTADOS_COTIZACION.filter((e) => e !== est).map((e) => (
+                              <option key={e} value={e}>
+                                {ETIQUETA_COTIZACION[e]}
+                              </option>
+                            ))}
+                          </select>
+                          <input name="motivo" className="campo" placeholder="Motivo (obligatorio al descartar)" />
+                        </FormAccion>
+                      </details>
+                    </td>
+                  )
+                })}
+              </tr>
+              <tr>
                 <td></td>
                 {respondidas.map((i) => (
                   <td key={i.id} className="text-right">
@@ -395,14 +430,29 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
                   </p>
                 )}
                 {o.pagos.length > 0 && (
-                  <ul className="text-sm text-[var(--texto-suave)]">
-                    {o.pagos.map((p) => (
-                      <li key={p.id}>
-                        {fecha(p.fecha)} · {TIPO_PAGO[p.tipo] ?? p.tipo}
-                        {p.monto != null ? ` · ${o.moneda} ${numero(p.monto)}` : ''}
-                        {p.nota ? ` · ${p.nota}` : ''}
-                      </li>
-                    ))}
+                  <ul className="text-sm space-y-1">
+                    {o.pagos.map((p) => {
+                      const est = estadoPago(p, hoy)
+                      return (
+                        <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <Chip tono={est === 'HECHO' ? 'ok' : est === 'VENCIDO' ? 'malo' : 'neutro'}>
+                            {est === 'HECHO' ? `Pagado el ${fecha(p.fecha!)}` : est === 'VENCIDO' ? 'Vencido' : est === 'SIN_FECHA' ? 'Sin vencimiento' : 'Por pagar'}
+                          </Chip>
+                          <span>{TIPO_PAGO[p.tipo] ?? p.tipo}</span>
+                          {p.monto != null && <span className="num">{o.moneda} {numero(p.monto)}</span>}
+                          {p.vencimiento && <span className="text-[var(--texto-suave)]">vence el {fecha(p.vencimiento)}</span>}
+                          {p.nota && <span className="text-xs text-[var(--texto-tenue)]">{p.nota}</span>}
+                          {!p.fecha && !o.anuladaEl && (
+                            <details className="w-full">
+                              <summary className="cursor-pointer text-xs text-[var(--texto-suave)]">Cambiar vencimiento</summary>
+                              <FormAccion accion={cambiarVencimiento.bind(null, c.id, p.id)} etiqueta="Cambiar" clase="flex gap-2 items-end flex-wrap pt-1">
+                                <input name="vencimiento" type="date" className="campo" defaultValue={p.vencimiento ? fechaInput(p.vencimiento) : ''} required />
+                              </FormAccion>
+                            </details>
+                          )}
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
                 {!o.anuladaEl && (
@@ -424,8 +474,9 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
                     <span className="font-medium">Fecha</span>
                     <input name="fecha" type="date" className="campo" />
                   </label>
+                  <span className="basis-full text-xs text-[var(--texto-tenue)]">Si el pago estaba programado, se marca ese como pagado. Sin monto, queda el programado; sin fecha, hoy.</span>
                 </FormAccion>
-                {o.pagos.length === 0 && (
+                {o.pagos.every((p) => !p.fecha) && (
                   <details className="text-sm">
                     <summary className="cursor-pointer text-[var(--texto-suave)]">Anular orden</summary>
                     <FormAccion accion={anularOrden.bind(null, c.id, o.id)} etiqueta="Anular orden" clase="flex gap-2 items-end flex-wrap pt-2">

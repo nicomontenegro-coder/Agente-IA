@@ -24,6 +24,9 @@ model Empresa {
   garantiaMeses Int?
   /// Anticipo por defecto en pagos T/T, en % (se escribe 30, no 0,3).
   anticipoPct   Float   @default(30)
+  /// Margen mínimo sobre el precio de venta de una oferta, en %. Bajo eso la
+  /// app avisa (no bloquea). Vacío: no se avisa.
+  margenMinimoPct Float?
   // Plazos de los relojes del BPMN (src/lib/relojes.ts), en días.
   /// RFQ sin plazo de respuesta: días desde que se envió.
   relojRfqDias     Int @default(7)
@@ -253,6 +256,11 @@ model Cotizacion {
   /// Gastos aparte hasta FOB (flete interno, despacho), si cotiza EXW + gastos.
   gastosDocumento    Float?
   totalDocumento     Float?
+  /// RECIBIDA, INCOMPLETA, EVALUADA, SELECCIONADA o DESCARTADA (src/lib/estado-cotizacion.ts).
+  estado             String     @default("RECIBIDA")
+  /// Por qué está en ese estado: el motivo del descarte o de la corrección. Lo lee el acta de adjudicación.
+  motivoEstado       String?
+  estadoEn           DateTime?
 
   lineas   CotizacionLinea[]
   desglose CotizacionDesglose[]
@@ -356,10 +364,13 @@ model Pago {
   ordenId String
   orden   OrdenCompra @relation(fields: [ordenId], references: [id], onDelete: Cascade)
   /// CARTA_CREDITO, ANTICIPO o SALDO.
-  tipo    String
-  monto   Float?
-  fecha   DateTime    @default(now())
-  nota    String?
+  tipo        String
+  monto       Float?
+  /// Cuándo se pagó. Vacío: todavía no se paga (src/lib/pagos.ts).
+  fecha       DateTime?
+  /// Cuándo hay que pagarlo: se programa al emitir la OC y se puede corregir.
+  vencimiento DateTime?
+  nota        String?
 }
 
 /// Correlativos de los códigos GESI.
@@ -503,7 +514,10 @@ model ListaVentaFamilia {
 /// lista de precios. Se guarda para que el asistente recuerde lo hablado.
 model ChatMensaje {
   id       String   @id @default(cuid())
+  /// «global» para el agente; «lista:…» para las conversaciones antiguas de Precios.
   contexto String
+  /// La pantalla abierta cuando se escribió: el agente la usa como contexto.
+  pantalla String?
   /// USUARIO o ASISTENTE.
   rol      String
   texto    String
@@ -516,13 +530,61 @@ model ChatMensaje {
 model Propuesta {
   id          String    @id @default(cuid())
   contexto    String
+  /// Qué acción aplica al aprobarse (src/lib/propuestas-agente.ts). LISTA_ITEMS: cambios a una lista de proveedor.
+  tipo        String    @default("LISTA_ITEMS")
   descripcion String
-  /// Los cambios en JSON: [{ itemId, campo, valor, antes }].
+  /// Los datos de la acción en JSON. En LISTA_ITEMS: [{ itemId, campo, valor, antes }].
   cambios     String
+  /// Lo que quedó hecho al aplicarla, o por qué falló.
+  resultado   String?
   /// PENDIENTE, APLICADA o DESCARTADA.
   estado      String    @default("PENDIENTE")
   creadoEn    DateTime  @default(now())
   resueltaEn  DateTime?
+}
+
+/// Lo que vivía en Importa y se trajo con su fecha: costeos, fletes cotizados
+/// o pagados, precios de proveedor, ofertas. Es de consulta (el agente y los
+/// reportes lo citan con su origen); no se edita.
+model Historico {
+  id          String   @id @default(cuid())
+  /// De dónde vino: IMPORTA.
+  origen      String
+  /// La fila de origen, para no traerla dos veces: «SimulacionCosto:ck…».
+  referencia  String
+  /// COSTEO, FLETE, PRECIO_PROVEEDOR u OFERTA.
+  tipo        String
+  fecha       DateTime
+  /// Cómo se citaba en Importa: «Simulación 12 · Tubería Lvzhou».
+  titulo      String
+  descripcion String?
+  monto       Float?
+  moneda      String?
+  /// El resto de la fila, en JSON: ruta, contenedor, proveedor, cantidad.
+  detalle     String?
+  importadoEn DateTime @default(now())
+
+  @@unique([origen, referencia])
+  @@index([tipo, fecha])
+}
+
+/// Todo lo que hace el agente: qué se le pidió, qué herramientas usó, qué
+/// registros leyó, qué propuso, quién aprobó y qué quedó hecho.
+model BitacoraAgente {
+  id           String   @id @default(cuid())
+  creadoEn     DateTime @default(now())
+  /// Para juntar los pasos de una misma pregunta.
+  turno        String
+  /// PREGUNTA, HERRAMIENTA, RESPUESTA, PROPUESTA, APROBADA, DESCARTADA o ERROR.
+  tipo         String
+  texto        String
+  /// En JSON: la entrada de la herramienta, los códigos GESI que leyó.
+  detalle      String?
+  propuestaId  String?
+  /// La pantalla abierta cuando se pidió.
+  pantalla     String?
+
+  @@index([creadoEn])
 }
 
 // ───────────────────────────── Clientes ─────────────────────────────
