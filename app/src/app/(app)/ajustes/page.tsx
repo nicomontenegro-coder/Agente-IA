@@ -2,7 +2,10 @@ import Link from 'next/link'
 import { Encabezado } from '@/componentes/ui'
 import FormAccion from '@/componentes/form-accion'
 import { empresa, ultimoNumero } from '@/lib/compras-db'
-import { guardarEmpresa, guardarNumeracion, guardarPlazosRelojes } from '@/app/acciones/datos'
+import { guardarEmpresa, guardarNumeracion, guardarPlazosRelojes, traerDolar, guardarDolarManual } from '@/app/acciones/datos'
+import { dolarDeHoy } from '@/lib/tipo-cambio-db'
+import { origenDolar } from '@/lib/tipo-cambio'
+import { fecha as fechaCorta, numero, fechaInput } from '@/lib/formato'
 import { plazosRelojes } from '@/lib/relojes-db'
 import { CAMPOS_PLAZOS } from '@/lib/relojes'
 import { agregarCanal } from '@/app/acciones/clientes'
@@ -15,6 +18,8 @@ export default async function PaginaAjustes() {
   const e = await empresa()
   const proximaOc = (await ultimoNumero('orden')) + 1
   const plazos = await plazosRelojes()
+  const dolar = await dolarDeHoy()
+  const ultimos = await db.tipoCambio.findMany({ where: { moneda: 'USD' }, orderBy: { fecha: 'desc' }, take: 5 })
   const sinonimos = await db.claseSinonimo.findMany({ orderBy: { prioridad: 'asc' }, include: { clase: true } })
   const canales = await db.canalVenta.findMany({ orderBy: [{ posicion: 'asc' }, { nombre: 'asc' }], include: { _count: { select: { clientes: true } } } })
   const campo = (name: string, etiqueta: string, valor: string | number | null, ayuda?: string) => (
@@ -46,6 +51,50 @@ export default async function PaginaAjustes() {
           <span className="block text-xs text-[var(--texto-tenue)]">Solo puede aumentar, para no repetir números.</span>
         </label>
       </FormAccion>
+      <section className="panel p-5 space-y-3" aria-label="Dólar del día">
+        <h2 className="font-semibold text-sm">Dólar observado</h2>
+        {dolar ? (
+          <p className="text-sm">
+            <span className="num text-lg font-semibold">${numero(dolar.valor, 2)}</span>{' '}
+            <span className="text-[var(--texto-suave)]">
+              · {origenDolar(dolar)}
+              {dolar.diasAtras > 0 ? ` · tiene ${dolar.diasAtras} ${dolar.diasAtras === 1 ? 'día' : 'días'}: el Banco Central no publica en fines de semana ni feriados` : ' · de hoy'}
+            </span>
+          </p>
+        ) : (
+          <p className="text-sm text-[var(--alerta)]">No hay dólar guardado. Tráelo de mindicador.cl o escríbelo a mano.</p>
+        )}
+        <p className="text-xs text-[var(--texto-tenue)]">Cada costeo nuevo parte con este dólar y lo congela, con su fecha y su fuente. Se trae solo una vez por hora como máximo.</p>
+        <FormAccion accion={traerDolar} etiqueta="Traer de mindicador.cl" clase="">
+          <span />
+        </FormAccion>
+        {ultimos.length > 0 && (
+          <ul className="text-xs text-[var(--texto-suave)] space-y-0.5">
+            {ultimos.map((u) => (
+              <li key={u.id}>
+                {fechaCorta(u.fecha)} · <span className="num">${numero(u.valor, 2)}</span> · {u.fuente}
+              </li>
+            ))}
+          </ul>
+        )}
+        <details className="text-sm">
+          <summary className="cursor-pointer text-[var(--texto-suave)]">Escribir un dólar a mano</summary>
+          <FormAccion accion={guardarDolarManual} etiqueta="Guardar dólar" clase="flex flex-wrap items-end gap-3 pt-2" limpiar>
+            <label className="text-sm space-y-1">
+              <span className="font-medium">Pesos por dólar</span>
+              <input name="valor" className="campo num w-28" inputMode="decimal" placeholder="1.017,05" />
+            </label>
+            <label className="text-sm space-y-1">
+              <span className="font-medium">Día</span>
+              <input name="fecha" type="date" className="campo" defaultValue={fechaInput(new Date())} />
+            </label>
+            <label className="text-sm space-y-1 grow">
+              <span className="font-medium">Fuente</span>
+              <input name="fuente" className="campo" placeholder="Banco de Chile, cierre del día" />
+            </label>
+          </FormAccion>
+        </details>
+      </section>
       <FormAccion accion={guardarPlazosRelojes} etiqueta="Guardar plazos" clase="panel p-5 space-y-3">
         <h2 className="font-semibold text-sm">Relojes: cuándo avisa cada espera</h2>
         <p className="text-xs text-[var(--texto-tenue)]">

@@ -666,6 +666,21 @@ model OfertaLinea {
 /// El costeo (GESI-C): el landed estimado de una cotización, con el motor de
 /// Importa (src/lib/costing.ts). Congela su dólar; queda fijo cuando una
 /// oferta que sale de él se envía.
+/// El dólar de un día, con su fuente (src/lib/tipo-cambio.ts). Los cálculos
+/// copian el valor, su fecha y su fuente: cambiarlo hoy no reescribe ayer.
+model TipoCambio {
+  id       String   @id @default(cuid())
+  /// El día del dólar, a mediodía para que no cambie de día por la zona horaria.
+  fecha    DateTime
+  moneda   String   @default("USD")
+  valor    Float
+  /// «mindicador.cl, Banco Central de Chile», o quién lo escribió a mano.
+  fuente   String
+  creadoEn DateTime @default(now())
+
+  @@unique([moneda, fecha])
+}
+
 model Costeo {
   id                  String      @id @default(cuid())
   /// Correlativo para el código GESI-C4.
@@ -677,6 +692,9 @@ model Costeo {
   fecha               DateTime    @default(now())
   /// Pesos por dólar, congelado.
   tipoCambio          Float?
+  /// De qué día es ese dólar y de dónde salió: «mindicador.cl…», «Escrito a mano».
+  tipoCambioFecha     DateTime?
+  tipoCambioFuente    String?
   /// Cuántos contenedores: multiplica los costos «por contenedor».
   contenedores        Int         @default(0)
   /// Por zona franca: sin IVA de importación y arancel parejo de 0,5%.

@@ -8,6 +8,8 @@ import { TIPOS_CERTIFICADO } from '@/lib/proveedores'
 import { validarProximoNumero } from '@/lib/codigos'
 import { validarAtributos } from '@/lib/clases'
 import { validarPlazos, type PlazosRelojes } from '@/lib/relojes'
+import { actualizarDolar, diaDe } from '@/lib/tipo-cambio-db'
+import { leerNumero } from '@/lib/numeros'
 import { ultimoNumero } from '@/lib/compras-db'
 import type { EstadoForm } from './compras'
 
@@ -129,6 +131,28 @@ export async function guardarPlazosRelojes(_e: EstadoForm, datos: FormData): Pro
   revalidatePath('/ajustes')
   revalidatePath('/pendientes')
   return { ok: 'Plazos guardados' }
+}
+
+/** Trae el dólar observado de hoy, sin esperar la hora entre consultas. */
+export async function traerDolar(): Promise<EstadoForm> {
+  const r = await actualizarDolar(true)
+  revalidatePath('/ajustes')
+  if (!r.ok) return { error: r.error }
+  return { ok: r.nuevos ? `${r.nuevos} días nuevos de mindicador.cl` : 'Ya estaba al día' }
+}
+
+/** Un dólar escrito a mano, para cuando mindicador.cl no responde o se usa otro (el del banco). */
+export async function guardarDolarManual(_e: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const valor = leerNumero(texto(datos.get('valor')))
+  const dia = texto(datos.get('fecha'))
+  const fuente = texto(datos.get('fuente'))
+  if (!(valor != null && valor > 100 && valor < 10_000)) return { error: 'Escribe el dólar en pesos, por ejemplo 1.017,05' }
+  if (!dia || !/^\d{4}-\d{2}-\d{2}$/.test(dia)) return { error: 'Elige el día' }
+  if (!fuente) return { error: 'Escribe de dónde sale: «Banco de Chile, cierre del día»' }
+  const fecha = diaDe(dia)
+  await db.tipoCambio.upsert({ where: { moneda_fecha: { moneda: 'USD', fecha } }, create: { fecha, valor, fuente }, update: { valor, fuente } })
+  revalidatePath('/ajustes')
+  return { ok: 'Dólar guardado' }
 }
 
 /** Desde qué número parten las órdenes de compra (por ejemplo, 1001). */

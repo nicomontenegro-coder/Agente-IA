@@ -9,6 +9,8 @@ import { codigo } from '@/lib/codigos'
 import { leerNumero } from '@/lib/numeros'
 import { arancelSugerido, itemsDesdeCotizacion } from '@/lib/costeo'
 import { costeoCongelado } from '@/lib/costeo-db'
+import { decidirTipoCambio } from '@/lib/tipo-cambio'
+import { dolarDeHoy } from '@/lib/tipo-cambio-db'
 import { INCOTERMS, STAGES } from '@/lib/incoterms'
 import type { EstadoForm } from './compras'
 
@@ -28,8 +30,9 @@ function refrescar(id: string) {
 
 /**
  * Crea el costeo. Los productos y precios salen de la cotización; el dólar,
- * los contenedores y los costos, del último costeo, para corregir en vez de
- * escribir de nuevo (el costo que se repite se elige, no se escribe).
+ * del día (con su fecha y su fuente); los contenedores y los costos, del
+ * último costeo, para corregir en vez de escribir de nuevo (el costo que se
+ * repite se elige, no se escribe).
  */
 async function crear(cotizacionId: string | null, nombre: string | null): Promise<string | { error: string }> {
   const cot = cotizacionId
@@ -44,13 +47,16 @@ async function crear(cotizacionId: string | null, nombre: string | null): Promis
   const gastos = cot?.gastosDocumento
     ? [{ etapa: 'TRANSPORTE_ORIGEN', descripcion: 'Gastos hasta FOB según el proveedor', base: 'MONTO', monto: cot.gastosDocumento, moneda: cot.moneda, porContenedor: false }]
     : []
+  const dolar = decidirTipoCambio(await dolarDeHoy(), anterior ? { valor: anterior.tipoCambio, codigo: codigo('costeo', anterior.numero) } : null)
   const plantilla = (anterior?.costos ?? []).map(({ etapa, descripcion, base, monto, moneda, porContenedor }) => ({ etapa, descripcion, base, monto, moneda, porContenedor }))
   const c = await db.costeo.create({
     data: {
       numero: await siguienteNumero('costeo'),
       nombre: nombre ?? cot?.invitacion.compra.titulo ?? 'Costeo',
       cotizacionId: cot?.id ?? null,
-      tipoCambio: anterior?.tipoCambio ?? null,
+      tipoCambio: dolar?.valor ?? null,
+      tipoCambioFecha: dolar?.fecha ?? null,
+      tipoCambioFuente: dolar?.fuente ?? null,
       contenedores: anterior?.contenedores ?? 0,
       incertidumbrePrecio: anterior?.incertidumbrePrecio ?? 0,
       incertidumbreCostos: anterior?.incertidumbreCostos ?? 0,
@@ -101,11 +107,14 @@ export async function guardarCosteo(id: string, _e: EstadoForm, datos: FormData)
   const incertidumbrePrecio = fraccion(datos.get('incertidumbrePrecio'))
   const incertidumbreCostos = fraccion(datos.get('incertidumbreCostos'))
   if ([incertidumbrePrecio, incertidumbreCostos].some((x) => x < 0 || x >= 1)) return { error: 'El rango va entre 0 y 99% (se escribe 10, no 0,1)' }
+  // Si el dólar cambió a mano, su origen pasa a ser «escrito a mano» hoy.
+  const cambioDolar = tipoCambio !== r.c.tipoCambio
   await db.costeo.update({
     where: { id },
     data: {
       nombre,
       tipoCambio,
+      ...(cambioDolar ? { tipoCambioFecha: tipoCambio != null ? new Date() : null, tipoCambioFuente: tipoCambio != null ? 'Escrito a mano' : null } : {}),
       contenedores,
       viaZonaFranca: datos.get('viaZonaFranca') === 'si',
       incertidumbrePrecio,
@@ -180,6 +189,8 @@ export async function nuevaVersionCosteo(id: string): Promise<void> {
       nombre: c.nombre,
       cotizacionId: c.cotizacionId,
       tipoCambio: c.tipoCambio,
+      tipoCambioFecha: c.tipoCambioFecha,
+      tipoCambioFuente: c.tipoCambioFuente,
       contenedores: c.contenedores,
       viaZonaFranca: c.viaZonaFranca,
       incertidumbrePrecio: c.incertidumbrePrecio,

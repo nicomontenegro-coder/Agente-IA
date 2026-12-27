@@ -7,6 +7,7 @@ import FormAccion from '@/componentes/form-accion'
 import { db } from '@/lib/db'
 import { codigo } from '@/lib/codigos'
 import { fecha, numero } from '@/lib/formato'
+import { origenDolar } from '@/lib/tipo-cambio'
 import { INCLUDE_COSTEO, datosCosteo, landedDeCosteo, costeoCongelado } from '@/lib/costeo-db'
 import { faltaEnCosteo, arancelSugerido } from '@/lib/costeo'
 import { STAGES, STAGE_LABEL, INCOTERMS, type Stage } from '@/lib/incoterms'
@@ -191,7 +192,14 @@ export default async function PaginaCosteo({ params }: { params: Promise<{ id: s
                 <span className="font-medium">Nombre</span>
                 <input name="nombre" className="campo" defaultValue={c.nombre} />
               </label>
-              {campo('tipoCambio', 'Dólar observado', c.tipoCambio != null ? numero(c.tipoCambio, 2) : null, 'Pesos por dólar, el del día: queda congelado en el costeo')}
+              {campo(
+                'tipoCambio',
+                'Dólar observado',
+                c.tipoCambio != null ? numero(c.tipoCambio, 2) : null,
+                c.tipoCambio != null && c.tipoCambioFecha && c.tipoCambioFuente
+                  ? `${origenDolar({ fecha: c.tipoCambioFecha, fuente: c.tipoCambioFuente })}. Queda congelado en el costeo`
+                  : 'Pesos por dólar, el del día: queda congelado en el costeo'
+              )}
               {campo('contenedores', 'Contenedores', c.contenedores, 'Multiplica los costos marcados «por contenedor»')}
               {campo('incertidumbrePrecio', 'Rango del precio (± %)', numero(c.incertidumbrePrecio * 100, 0), 'Si la cotización no está firme. 0: un solo número')}
               {campo('incertidumbreCostos', 'Rango de los costos (± %)', numero(c.incertidumbreCostos * 100, 0), 'Si el flete o la aduana son de referencia')}
