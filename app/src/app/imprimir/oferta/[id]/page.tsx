@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import { db } from '@/lib/db'
@@ -6,7 +5,7 @@ import { empresa } from '@/lib/compras-db'
 import { codigo } from '@/lib/codigos'
 import { precioOferta, netoPorMedida, venceOferta, renglones, porGrupo } from '@/lib/ofertas'
 import { INCLUDE_PRECIO_OFERTA, costoDeOferta } from '@/lib/costeo-db'
-import Imprimir from './imprimir'
+import Documento from '@/componentes/documento'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,52 +43,25 @@ export default async function ImprimirOferta({ params }: { params: Promise<{ id:
   const noIncluye = renglones(o.noIncluye)
 
   return (
-    <>
-      <div className="botones" style={{ paddingTop: 16 }}>
-        <Link href={`/ofertas/${o.id}`} className="btn btn-neutro">
-          Volver a la oferta
-        </Link>
-        <Imprimir />
-      </div>
-      <div className="hoja">
+    <Documento titulo="COTIZACIÓN" codigo={cod} fecha={o.fecha} volver={{ href: `/ofertas/${o.id}`, etiqueta: 'Volver a la oferta' }}>
         <style>{`
-          body { background: #e5e7eb; }
-          .hoja { max-width: 210mm; margin: 16px auto; background: #fff; padding: 14mm; color: #1f2937; font-size: 10pt; }
-          .hoja .cab { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1f2937; padding-bottom: 8px; }
           .hoja h1 { font-size: 17pt; margin: 14px 0 2px; }
           .hoja h2 { font-size: 11pt; margin: 16px 0 6px; }
-          .hoja .suave { color: #6b7280; }
           .hoja .datos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin: 10px 0; }
           .hoja .resumen { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin: 12px 0; }
-          .hoja .total { background: #1f2937; color: #fff; padding: 12px 14px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .hoja .total { background: var(--doc-tinta); color: #fff; padding: 12px 14px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           .hoja .total .cifra { font-size: 20pt; font-weight: 800; }
           .hoja .total table td { border: 0; padding: 2px 0; color: #fff; }
-          .hoja table { width: 100%; border-collapse: collapse; font-size: 9pt; }
-          .hoja th { text-align: left; color: #6b7280; padding: 4px; border-bottom: 1px solid #d1d5db; }
-          .hoja td { padding: 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
-          .hoja .der { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+          .hoja th { text-align: left; color: var(--doc-suave); padding: 4px; border-bottom: 1px solid var(--doc-linea-fuerte); }
+          .hoja td { padding: 4px; border-bottom: 1px solid var(--doc-linea); vertical-align: top; }
+          .hoja .der { white-space: nowrap; }
           .hoja .grupo td { font-weight: 700; background: #f3f4f6; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          .hoja ul { margin: 0; padding-left: 16px; list-style: disc; }
           .hoja li { margin-bottom: 3px; }
           .hoja .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-          .hoja .cierre { margin-top: 16px; padding: 10px 12px; border-left: 4px solid #0f766e; background: #f0fdfa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          .hoja .firma { margin-top: 24px; display: flex; justify-content: space-between; color: #6b7280; font-size: 9pt; }
-          .botones { max-width: 210mm; margin: 0 auto; display: flex; gap: 8px; padding: 0 16px; }
-          @media (max-width: 640px) { .hoja { padding: 16px; margin: 8px; } .hoja .datos, .hoja .resumen, .hoja .dos { grid-template-columns: 1fr; } }
-          @media print { body { background: #fff; } .hoja { margin: 0; padding: 0; } .botones { display: none; } }
+          .hoja .cierre { margin-top: 16px; padding: 10px 12px; border-left: 4px solid var(--doc-banda); background: #f0fdfa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .hoja .firma { margin-top: 24px; display: flex; justify-content: space-between; color: var(--doc-suave); font-size: 9pt; }
+          @media (max-width: 640px) { .hoja .datos, .hoja .resumen, .hoja .dos { grid-template-columns: 1fr; } }
         `}</style>
-        <div className="cab">
-          <div>
-            <strong style={{ fontSize: '13pt' }}>{e.nombre}</strong>
-            <div className="suave">{[e.rut && `RUT ${e.rut}`, e.direccion].filter(Boolean).join(' · ')}</div>
-            <div className="suave">{[e.contacto, e.email, e.telefono].filter(Boolean).join(' · ')}</div>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <strong>{cod}</strong>
-            <div className="suave">Cotización · {fechaDoc(o.fecha)}</div>
-          </div>
-        </div>
-
         <h1>{o.titulo}</h1>
         {o.descripcion && <div className="suave">{o.descripcion}</div>}
 
@@ -222,7 +194,6 @@ export default async function ImprimirOferta({ params }: { params: Promise<{ id:
           <span>{e.nombre}</span>
           <span>Cotización {cod}</span>
         </div>
-      </div>
-    </>
+    </Documento>
   )
 }

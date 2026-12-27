@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import { Encabezado, Volver } from '@/componentes/ui'
@@ -48,11 +49,16 @@ export default async function PaginaRfq({ params }: { params: Promise<{ id: stri
             <>Copia el texto, envíalo al proveedor y márcalo como enviado para hacer el seguimiento.</>
           )}
         </p>
-        {!i.enviadaEl && (
-          <form action={marcarEnviada.bind(null, c.id, i.id)}>
-            <button className="btn btn-primario">Ya la envié</button>
-          </form>
-        )}
+        <div className="flex gap-2 flex-wrap">
+          <Link href={`/imprimir/rfq/${i.id}`} className="btn btn-neutro">
+            PDF con membrete
+          </Link>
+          {!i.enviadaEl && (
+            <form action={marcarEnviada.bind(null, c.id, i.id)}>
+              <button className="btn btn-primario">Ya la envié</button>
+            </form>
+          )}
+        </div>
       </section>
       <div className="grid gap-5 lg:grid-cols-2 items-start">
         {[

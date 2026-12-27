@@ -422,3 +422,128 @@ details[open] > summary:hover {
 .texto-ia th, .texto-ia td { border: 1px solid var(--borde); padding: 2px 8px; text-align: left; white-space: nowrap; }
 .texto-ia th { font-weight: 600; }
 .texto-ia code { font-size: 0.85em; }
+
+/*
+  La plantilla de impresión GESI (src/componentes/documento.tsx). Los
+  documentos van en blanco con tinta oscura también en modo oscuro: son papel.
+*/
+.documento-fondo {
+  min-height: 100vh;
+  background: #e5e7eb;
+  padding: 16px 0;
+}
+.hoja {
+  --doc-tinta: #1f2937;
+  --doc-suave: #6b7280;
+  --doc-linea: #e5e7eb;
+  --doc-linea-fuerte: #d1d5db;
+  --doc-titulo: #1d4ed8;
+  --doc-banda: #0f766e;
+  --doc-banda-suave: #ecfdf5;
+  --doc-regla: #b45309;
+  max-width: 210mm;
+  margin: 16px auto 0;
+  background: #fff;
+  padding: 14mm;
+  color: var(--doc-tinta);
+  font-size: 10pt;
+  color-scheme: light;
+}
+.hoja .membrete {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 2px solid var(--doc-tinta);
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+}
+.hoja .membrete .empresa {
+  font-size: 13pt;
+  font-weight: 700;
+}
+.hoja .doc-cab {
+  text-align: right;
+}
+.hoja .doc-titulo {
+  font-size: 16pt;
+  font-weight: 800;
+  color: var(--doc-titulo);
+  line-height: 1.2;
+}
+.hoja .suave {
+  color: var(--doc-suave);
+}
+.hoja .der {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.hoja table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9pt;
+}
+.hoja ul {
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+.hoja .banda {
+  font-size: 10pt;
+  color: #fff;
+  background: var(--doc-banda);
+  padding: 4px 8px;
+  border-radius: 4px;
+  margin: 12px 0 6px;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.hoja .tabla-doc th {
+  background: var(--doc-banda-suave);
+  text-align: left;
+  padding: 4px 6px;
+  border: 1px solid var(--doc-linea-fuerte);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.hoja .tabla-doc td {
+  padding: 4px 6px;
+  border: 1px solid var(--doc-linea);
+  vertical-align: top;
+}
+.documento-fondo .botones {
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .hoja {
+    padding: 16px;
+    margin: 8px;
+  }
+  .hoja .membrete {
+    flex-direction: column;
+  }
+  .hoja .doc-cab {
+    text-align: left;
+  }
+}
+@media print {
+  .documento-fondo {
+    background: #fff;
+    padding: 0;
+  }
+  .documento-fondo .botones {
+    display: none;
+  }
+  .hoja {
+    margin: 0;
+    padding: 0;
+    max-width: none;
+  }
+  .hoja tr {
+    break-inside: avoid;
+  }
+}
