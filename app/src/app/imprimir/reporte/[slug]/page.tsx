@@ -10,10 +10,16 @@ export default async function ImprimirReporte({ params }: { params: Promise<{ sl
   const { slug } = await params
   const def = reporte(slug)
   if (!def) notFound()
-  const r = await def.armar()
+  const r = await def.armar(new Date())
   const secciones = [...new Set(r.filas.map((f) => f.seccion ?? ''))]
   return (
-    <Documento titulo={r.titulo.toUpperCase()} codigo={null} fecha={new Date()} volver={{ href: `/reportes/${slug}`, etiqueta: 'Volver al reporte' }}>
+    <Documento
+      titulo={r.titulo.toUpperCase()}
+      codigo={null}
+      fecha={new Date()}
+      volver={{ href: `/reportes/${slug}`, etiqueta: 'Volver al reporte' }}
+      estampa={def.interno ? <div className="suave" style={{ fontSize: '8.5pt', fontWeight: 700 }}>USO INTERNO · NO ENVIAR A CLIENTES</div> : undefined}
+    >
       <p style={{ fontSize: '12pt', fontWeight: 700, margin: '12px 0 2px' }}>{r.titular}</p>
       <p className="suave" style={{ margin: '0 0 2px' }}>
         {r.pregunta}

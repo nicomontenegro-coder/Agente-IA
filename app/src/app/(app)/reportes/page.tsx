@@ -19,6 +19,7 @@ export default function PaginaReportes() {
                 <Link href={`/reportes/${r.slug}`} className="text-[var(--acento)] underline">
                   {r.titulo}
                 </Link>
+                {r.interno && <span className="text-xs text-[var(--texto-tenue)]"> · interno: muestra costos, no va a clientes</span>}
               </li>
             ))}
           </ul>

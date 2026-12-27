@@ -5,6 +5,8 @@ import Copiar from '@/componentes/copiar'
 import { fecha } from '@/lib/formato'
 import { relojesDelDia, ETIQUETA_RELOJ, DIAS_PROXIMOS, type Pendiente } from '@/lib/relojes'
 import { datosRelojes, plazosRelojes } from '@/lib/relojes-db'
+import { bloquesHoy, type BloqueHoy } from '@/lib/hoy'
+import { datosHoy } from '@/lib/reportes-db'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,21 +42,64 @@ function Lista({ items }: { items: Pendiente[] }) {
   )
 }
 
-export default async function PaginaPendientes() {
-  const { sonaron, proximos } = relojesDelDia(await datosRelojes(), await plazosRelojes(), new Date())
+function Bloque({ b }: { b: BloqueHoy }) {
+  return (
+    <section className="panel" aria-label={b.titulo}>
+      <h2 className="px-4 pt-4 font-semibold text-sm">
+        {b.titulo} <span className="num text-[var(--texto-suave)]">· {b.items.length}</span>
+      </h2>
+      <p className="px-4 text-xs text-[var(--texto-tenue)]">{b.regla}</p>
+      <ul className="divide-y divide-[var(--borde)]">
+        {b.items.map((i, k) => (
+          <li key={k} className="p-4 flex flex-wrap gap-x-4 gap-y-1 items-start">
+            <div className="grow min-w-0 space-y-0.5">
+              <Link href={i.enlace} className="text-sm text-[var(--acento)] underline break-words">
+                {i.texto}
+              </Link>
+              <div className={`text-xs ${i.grave ? 'font-semibold text-[var(--malo)]' : 'text-[var(--texto-suave)]'}`}>{i.sub}</div>
+            </div>
+            {i.codigo && (
+              <div className="flex items-center gap-2 text-xs font-mono">
+                {i.codigo} <Copiar texto={i.codigo} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export default async function PaginaHoy() {
+  const hoy = new Date()
+  const { sonaron, proximos } = relojesDelDia(await datosRelojes(), await plazosRelojes(), hoy)
+  const bloques = bloquesHoy(await datosHoy(hoy), hoy)
+  const graves = sonaron.length + bloques.flatMap((b) => b.items).filter((i) => i.grave).length
+  const otros = bloques.flatMap((b) => b.items).filter((i) => !i.grave).length
   const titular =
     sonaron.length === 0 ? 'Nada atrasado hoy' : sonaron.length === 1 ? '1 espera ya pasó su plazo' : `${sonaron.length} esperas ya pasaron su plazo`
   return (
     <div className="space-y-5 max-w-4xl">
-      <Encabezado titulo="Pendientes" descripcion="Las esperas con plazo de Comprar y Vender: RFQ sin respuesta, ETD vencido, próxima acción con el cliente y ofertas por vencer." />
+      <Encabezado
+        titulo="Hoy"
+        descripcion={
+          graves + otros === 0
+            ? 'Nada pide atención hoy. Lo que viene en la semana está abajo.'
+            : `${graves} ${graves === 1 ? 'cosa atrasada o vencida' : 'cosas atrasadas o vencidas'}${otros ? ` y ${otros} por revisar` : ''}. Cada bloque dice qué regla lo hizo aparecer y lleva a donde se resuelve.`
+        }
+      />
       <section className="panel" aria-label="Sonaron">
         <h2 className="px-4 pt-4 font-semibold">{titular}</h2>
+        <p className="px-4 text-xs text-[var(--texto-tenue)]">Relojes del BPMN: RFQ sin respuesta, ETD vencido, próxima acción con el cliente y oferta por vencer.</p>
         {sonaron.length === 0 ? (
           <p className="p-4 text-sm text-[var(--texto-suave)]">Ningún reloj ha sonado. Lo que viene está abajo.</p>
         ) : (
           <Lista items={sonaron} />
         )}
       </section>
+      {bloques.map((b) => (
+        <Bloque key={b.clave} b={b} />
+      ))}
       <section className="panel" aria-label="Próximos">
         <h2 className="px-4 pt-4 font-semibold text-sm">Suenan en los próximos {DIAS_PROXIMOS} días</h2>
         {proximos.length === 0 ? <p className="p-4 text-sm text-[var(--texto-suave)]">Nada en la semana.</p> : <Lista items={proximos} />}

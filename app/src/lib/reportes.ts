@@ -37,5 +37,5 @@ export interface Reporte {
 
 /** Una celda de texto. */
 export const t = (texto: string | null | undefined, sub?: string) => ({ texto: texto ?? '—', valor: texto ?? null, ...(sub ? { sub } : {}) })
-/** Una celda numérica: el texto ya formateado, el valor para ordenar. */
-export const n = (valor: number | null | undefined, texto: string, sub?: string) => ({ texto: valor == null ? '—' : texto, valor: valor ?? null, ...(sub ? { sub } : {}) })
+/** Una celda numérica: el texto ya formateado (o qué falta, si no hay número), el valor para ordenar. */
+export const n = (valor: number | null | undefined, texto: string, sub?: string) => ({ texto, valor: valor ?? null, ...(sub ? { sub } : {}) })

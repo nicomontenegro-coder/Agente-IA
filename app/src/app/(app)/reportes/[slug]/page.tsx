@@ -11,7 +11,7 @@ export default async function PaginaReporte({ params }: { params: Promise<{ slug
   const { slug } = await params
   const def = reporte(slug)
   if (!def) notFound()
-  const r = await def.armar()
+  const r = await def.armar(new Date())
   const filtro = r.columnas.find((c) => c.clave === r.filtrarPor)
   return (
     <div className="space-y-4">
