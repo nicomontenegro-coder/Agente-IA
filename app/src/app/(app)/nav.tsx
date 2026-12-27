@@ -14,6 +14,7 @@ const ENLACES = [
   { href: '/precios', label: 'Precios' },
   { href: '/clientes', label: 'Clientes' },
   { href: '/ofertas', label: 'Ofertas' },
+  { href: '/reportes', label: 'Reportes' },
   { href: '/ajustes', label: 'Ajustes' }
 ]
 
