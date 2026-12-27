@@ -1,7 +1,10 @@
+import Link from 'next/link'
 import { Encabezado } from '@/componentes/ui'
 import FormAccion from '@/componentes/form-accion'
 import { empresa, ultimoNumero } from '@/lib/compras-db'
-import { guardarEmpresa, guardarNumeracion } from '@/app/acciones/datos'
+import { guardarEmpresa, guardarNumeracion, guardarPlazosRelojes } from '@/app/acciones/datos'
+import { plazosRelojes } from '@/lib/relojes-db'
+import { CAMPOS_PLAZOS } from '@/lib/relojes'
 import { agregarCanal } from '@/app/acciones/clientes'
 import { agregarSinonimo, quitarSinonimo } from '@/app/acciones/precios'
 import { db } from '@/lib/db'
@@ -11,6 +14,7 @@ export const dynamic = 'force-dynamic'
 export default async function PaginaAjustes() {
   const e = await empresa()
   const proximaOc = (await ultimoNumero('orden')) + 1
+  const plazos = await plazosRelojes()
   const sinonimos = await db.claseSinonimo.findMany({ orderBy: { prioridad: 'asc' }, include: { clase: true } })
   const canales = await db.canalVenta.findMany({ orderBy: [{ posicion: 'asc' }, { nombre: 'asc' }], include: { _count: { select: { clientes: true } } } })
   const campo = (name: string, etiqueta: string, valor: string | number | null, ayuda?: string) => (
@@ -41,6 +45,22 @@ export default async function PaginaAjustes() {
           <input name="proximoOrden" className="campo num" inputMode="numeric" defaultValue={proximaOc} />
           <span className="block text-xs text-[var(--texto-tenue)]">Solo puede aumentar, para no repetir números.</span>
         </label>
+      </FormAccion>
+      <FormAccion accion={guardarPlazosRelojes} etiqueta="Guardar plazos" clase="panel p-5 space-y-3">
+        <h2 className="font-semibold text-sm">Relojes: cuándo avisa cada espera</h2>
+        <p className="text-xs text-[var(--texto-tenue)]">
+          Los relojes del BPMN de Comprar y Vender. Cuando uno suena, el caso aparece en{' '}
+          <Link href="/pendientes" className="text-[var(--acento)] underline">Pendientes</Link>; la espera sigue. En días.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {CAMPOS_PLAZOS.map((c) => (
+            <label key={c.campo} className="text-sm space-y-1">
+              <span className="font-medium">{c.etiqueta}</span>
+              <input name={c.campo} className="campo num w-24" inputMode="numeric" defaultValue={plazos[c.campo]} required />
+              <span className="block text-xs text-[var(--texto-tenue)]">{c.ayuda}</span>
+            </label>
+          ))}
+        </div>
       </FormAccion>
       <section className="panel p-5 space-y-3">
         <h2 className="font-semibold text-sm">Tipos de fitting: cómo los escriben los proveedores</h2>

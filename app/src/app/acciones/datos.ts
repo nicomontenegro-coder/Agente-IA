@@ -7,6 +7,7 @@ import { db } from '@/lib/db'
 import { TIPOS_CERTIFICADO } from '@/lib/proveedores'
 import { validarProximoNumero } from '@/lib/codigos'
 import { validarAtributos } from '@/lib/clases'
+import { validarPlazos, type PlazosRelojes } from '@/lib/relojes'
 import { ultimoNumero } from '@/lib/compras-db'
 import type { EstadoForm } from './compras'
 
@@ -111,6 +112,23 @@ export async function guardarEmpresa(_e: EstadoForm, datos: FormData): Promise<E
   await db.empresa.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data })
   revalidatePath('/ajustes')
   return { ok: 'Datos guardados' }
+}
+
+/**
+ * Los plazos de los relojes. Va en su propio formulario: guardar los datos de
+ * la empresa no puede tocar los plazos, ni al revés.
+ */
+export async function guardarPlazosRelojes(_e: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  // Vacío queda en -1 para que la validación lo rechace en vez de guardar un cero que nadie escribió.
+  const leer = (n: string) => entero(datos.get(n)) ?? -1
+  const p: PlazosRelojes = { rfqSinPlazoDias: leer('rfqSinPlazoDias'), etdDias: leer('etdDias'), proximaDias: leer('proximaDias'), ofertaDias: leer('ofertaDias') }
+  const error = validarPlazos(p)
+  if (error) return { error }
+  const data = { relojRfqDias: p.rfqSinPlazoDias, relojEtdDias: p.etdDias, relojProximaDias: p.proximaDias, relojOfertaDias: p.ofertaDias }
+  await db.empresa.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data })
+  revalidatePath('/ajustes')
+  revalidatePath('/pendientes')
+  return { ok: 'Plazos guardados' }
 }
 
 /** Desde qué número parten las órdenes de compra (por ejemplo, 1001). */

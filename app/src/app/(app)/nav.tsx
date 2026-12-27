@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSyncExternalStore } from 'react'
 
-/** El menú sigue el proceso: primero comprar, después los datos que se reutilizan. */
+/** El menú sigue el proceso: primero lo que toca hoy, después comprar, después los datos que se reutilizan. */
 const ENLACES = [
+  { href: '/pendientes', label: 'Pendientes' },
   { href: '/compras', label: 'Compras' },
   { href: '/costeos', label: 'Costeos' },
   { href: '/proveedores', label: 'Proveedores' },

@@ -24,6 +24,15 @@ model Empresa {
   garantiaMeses Int?
   /// Anticipo por defecto en pagos T/T, en % (se escribe 30, no 0,3).
   anticipoPct   Float   @default(30)
+  // Plazos de los relojes del BPMN (src/lib/relojes.ts), en días.
+  /// RFQ sin plazo de respuesta: días desde que se envió.
+  relojRfqDias     Int @default(7)
+  /// Días después del ETD sin embarque registrado.
+  relojEtdDias     Int @default(1)
+  /// Días antes de la próxima acción con el cliente.
+  relojProximaDias Int @default(0)
+  /// Días antes de que venza una oferta enviada.
+  relojOfertaDias  Int @default(2)
 }
 
 /// Familia de productos: un proveedor trabaja una o varias.
