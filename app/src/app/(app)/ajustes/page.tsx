@@ -42,6 +42,7 @@ export default async function PaginaAjustes() {
           {campo('telefono', 'Teléfono o WhatsApp', e.telefono)}
           {campo('garantiaMeses', 'Garantía que se pide (meses)', e.garantiaMeses)}
           {campo('anticipoPct', 'Anticipo por defecto en T/T (%)', e.anticipoPct, 'Se escribe 30, no 0,3')}
+          {campo('margenMinimoPct', 'Margen mínimo de una oferta (%)', e.margenMinimoPct != null ? String(e.margenMinimoPct).replace('.', ',') : null, 'Sobre el precio de venta. Bajo eso el agente y la hoja de márgenes avisan; vacío: no avisan')}
         </div>
       </FormAccion>
       <FormAccion accion={guardarNumeracion} etiqueta="Guardar numeración" clase="panel p-5 space-y-3">

@@ -2,10 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import Documento from '@/componentes/documento'
-import { db } from '@/lib/db'
-import { empresa } from '@/lib/compras-db'
-import { codigo } from '@/lib/codigos'
-import { textoRfq, type Idioma } from '@/lib/documentos'
+import { rfqDeInvitacion } from '@/lib/ofertas-db'
+import type { Idioma } from '@/lib/documentos'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,28 +14,10 @@ export const dynamic = 'force-dynamic'
 export default async function ImprimirRfq({ params, searchParams }: { params: Promise<{ inv: string }>; searchParams: Promise<{ idioma?: string }> }) {
   const { inv } = await params
   const idioma: Idioma = (await searchParams).idioma === 'es' ? 'es' : 'en'
-  const [i, e] = await Promise.all([
-    db.invitacion.findUnique({ where: { id: inv }, include: { proveedor: true, compra: { include: { lineas: { orderBy: { orden: 'asc' } } } } } }),
-    empresa()
-  ])
-  if (!i) notFound()
-  const c = i.compra
-  const cod = codigo('compra', c.numero)
-  const t = textoRfq(
-    {
-      codigo: cod,
-      tema: c.titulo,
-      incoterm: c.incoterm,
-      lugar: c.lugar,
-      destino: c.destino,
-      plazoRespuesta: c.plazoRespuesta,
-      lineas: c.lineas.map((l) => ({ descripcion: l.descripcion, especificacion: l.especificacion, cantidad: l.cantidad, unidad: l.unidad })),
-      contacto: i.proveedor.contacto,
-      firmante: e.contacto ?? e.nombre,
-      empresa: e.nombre
-    },
-    idioma
-  )
+  const r = await rfqDeInvitacion(inv, idioma)
+  if (!r) notFound()
+  const { invitacion: i, compra: c, codigo: cod } = r
+  const t = { asunto: r.asunto, cuerpo: r.cuerpo }
   return (
     <Documento
       titulo={idioma === 'en' ? 'REQUEST FOR QUOTATION' : 'SOLICITUD DE COTIZACIÓN'}

@@ -22,3 +22,11 @@ export function validarProximoNumero(proximo: number | null, ultimoUsado: number
   if (proximo <= ultimoUsado) return `Debe ser mayor que ${ultimoUsado}, el último número ya usado`
   return null
 }
+
+/** Al revés: «GESI-OF12» → oferta 12. Null si no es un código GESI. */
+export function leerCodigo(texto: string): { tipo: TipoCodigo; numero: number } | null {
+  const m = texto.trim().toUpperCase().match(/^GESI-(CP|OC|OF|C)(\d+)$/)
+  if (!m) return null
+  const tipo = (Object.entries(LETRAS) as [TipoCodigo, string][]).find(([, l]) => l === m[1])![0]
+  return { tipo, numero: Number(m[2]) }
+}

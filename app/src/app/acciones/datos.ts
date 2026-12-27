@@ -109,8 +109,10 @@ export async function guardarEmpresa(_e: EstadoForm, datos: FormData): Promise<E
     email: texto(datos.get('email')),
     telefono: texto(datos.get('telefono')),
     garantiaMeses: entero(datos.get('garantiaMeses')),
-    anticipoPct: entero(datos.get('anticipoPct')) ?? 30
+    anticipoPct: entero(datos.get('anticipoPct')) ?? 30,
+    margenMinimoPct: leerNumero(texto(datos.get('margenMinimoPct')))
   }
+  if (data.margenMinimoPct != null && !(data.margenMinimoPct >= 0 && data.margenMinimoPct < 100)) return { error: 'El margen mínimo va entre 0 y 99 (se escribe 20, no 0,2)' }
   await db.empresa.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data })
   revalidatePath('/ajustes')
   return { ok: 'Datos guardados' }

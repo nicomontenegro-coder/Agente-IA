@@ -6,9 +6,10 @@ import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { siguienteNumero } from '@/lib/compras-db'
 import { codigo } from '@/lib/codigos'
+import { crearOfertaBorrador } from '@/lib/ofertas-db'
 import { leerNumero } from '@/lib/numeros'
 import { INCLUDE_PRECIO_OFERTA, costoDeOferta } from '@/lib/costeo-db'
-import { lineasDesdeDesglose, validezSugerida, precioOferta, faltaParaPrecio } from '@/lib/ofertas'
+import { precioOferta, faltaParaPrecio } from '@/lib/ofertas'
 import { numero as formatoNumero } from '@/lib/formato'
 import type { EstadoForm } from './compras'
 
@@ -38,40 +39,9 @@ export async function crearOferta(_e: EstadoForm, datos: FormData): Promise<Esta
   if (!cliente) return { error: 'El cliente ya no existe' }
   const costeoId = texto(datos.get('costeoId'))
   if (!costeoId) return { error: 'Elige el costeo: de ahí sale el landed' }
-  const costeo = await db.costeo.findUnique({
-    where: { id: costeoId },
-    include: { items: { orderBy: { posicion: 'asc' } }, cotizacion: { include: { desglose: { orderBy: { posicion: 'asc' } }, invitacion: { include: { compra: true } } } } }
-  })
-  if (!costeo) return { error: 'El costeo ya no existe' }
-
-  const anterior = await db.oferta.findFirst({ orderBy: { numero: 'desc' } })
-  const cot = costeo.cotizacion
-  const compra = cot?.invitacion.compra
-  // Lo que se entrega: el desglose del proveedor si lo hay; si no, los productos del costeo.
-  const lineas = cot?.desglose.length
-    ? lineasDesdeDesglose(cot.desglose)
-    : costeo.items.map((i) => ({ grupo: null, descripcion: i.nombre, especificacion: null, cantidad: i.cantidad, unidad: i.unidad }))
-
-  const o = await db.oferta.create({
-    data: {
-      numero: await siguienteNumero('oferta'),
-      clienteId,
-      costeoId: costeo.id,
-      titulo: texto(datos.get('titulo')) ?? costeo.nombre,
-      lugarEntrega: compra?.destino ?? null,
-      medida: compra?.medidaRef ?? null,
-      unidadMedida: compra?.unidadRef ?? null,
-      validezDias: validezSugerida(cot ?? null).dias,
-      margenPct: anterior?.margenPct ?? null,
-      ajusteCambioPct: anterior?.ajusteCambioPct ?? null,
-      formaPago: anterior?.formaPago ?? null,
-      plazo: cot?.leadTimeDias ? `Fabricación en ${cot.leadTimeDias} días desde el anticipo, más tránsito e internación hasta ${compra?.destino ?? 'destino'}.` : anterior?.plazo ?? null,
-      condiciones: anterior?.condiciones ?? null,
-      noIncluye: anterior?.noIncluye ?? null,
-      cierre: anterior?.cierre ?? null,
-      lineas: { create: lineas.map((l, i) => ({ ...l, posicion: i })) }
-    }
-  })
+  const r = await crearOfertaBorrador({ clienteId, costeoId, titulo: texto(datos.get('titulo')) })
+  if (!r.ok) return { error: r.error }
+  const o = r.oferta
   revalidatePath('/ofertas')
   redirect(`/ofertas/${o.id}`)
 }
