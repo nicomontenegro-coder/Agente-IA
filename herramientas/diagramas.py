@@ -394,12 +394,17 @@ def estados_cotizacion():
     est(520, 510, 'DESCARTADA', True, '#b91c1c', '#fef2f2')
     s.append(flecha([(320, 465), (518, 437)], 'Nico aprueba', 0, -14))
     s.append(flecha([(320, 488), (518, 537)], 'no pasa o se elige otra', -10, 18))
-    s.append(caja(800, 260, 360, 150, None, '#f8fafc', '#94a3b8', rx=12))
-    s.append(texto(980, 284, 'Reglas (guardas)', 14, 'bold'))
-    s.append(texto(820, 318, '• Solo una RECIBIDA puede pasar a EVALUADA', 12, ancla='start'))
-    s.append(texto(820, 342, '• Solo una EVALUADA puede quedar SELECCIONADA', 12, ancla='start'))
-    s.append(texto(820, 366, '• SELECCIONADA exige tu aprobación', 12, ancla='start'))
-    s.append(texto(820, 390, '• Doble borde = estado final', 12, ancla='start'))
+    s.append(caja(790, 200, 390, 270, None, '#f8fafc', '#94a3b8', rx=12))
+    s.append(texto(985, 224, 'Reglas (guardas)', 14, 'bold'))
+    reglas = ['Solo una RECIBIDA puede pasar a EVALUADA',
+              'Solo una EVALUADA puede quedar SELECCIONADA,', '  y una sola por compra',
+              'SELECCIONADA exige tu aprobación',
+              'Descartar pide el motivo',
+              'Emitir la OC la deja SELECCIONADA sola;', '  anular la OC la devuelve a EVALUADA',
+              'Volver atrás pide una nota',
+              'Doble borde = estado final']
+    for k, r in enumerate(reglas):
+        s.append(texto(810, 256 + k * 23, ('• ' if not r.startswith('  ') else '  ') + r.strip(), 12, ancla='start'))
     return guardar('estados-cotizacion', s, W, H)
 
 def estados_importacion():
@@ -500,7 +505,7 @@ def bpmn_p2p_1():
     return guardar('bpmn-p2p-1', s, W, H)
 
 def bpmn_p2p_2():
-    W, H = 2100, 800
+    W, H = 2100, 830
     s = lienzo(W, H, 'BPMN — Comprar (P2P), parte 2 de 2: de la orden de compra al cierre', 'El segundo pago se libera contra la inspección de la carga y los documentos de embarque')
     s += pool(20, 2080, CARRILES_P2P, 'Comprar (P2P)')
     s.append(texto(85, 610, ['(banco, certificadora,', 'agencia de inspección)'], 9.5, ancla='start', color=SUAVE))
@@ -510,6 +515,7 @@ def bpmn_p2p_2():
           flecha([(292, p), (306, p), (306, n), (334, n)]), compuerta(360, n, '¿Primer embarque?'),
           flecha([(360, n + 26), (360, t - 28)], 'Sí', 16, 150), tarea(298, t, ['Abrir carta', 'de crédito']),
           flecha([(386, n), (418, n)], 'No', 0, -12), tarea(420, n, ['Pagar', 'anticipo (T/T)']),
+          reloj(532, n + 26), flecha([(532, n + 43), (532, a - 25)]), propuesta(422, a, ['Aparece en Hoy', '(vence día OC)'], w=120, hecha=True),
           flecha([(544, n), (662, n), (662, p - 28)]),
           flecha([(422, t), (662, t), (662, p + 28)]),
           tarea(600, p, ['Producir']),
@@ -522,6 +528,7 @@ def bpmn_p2p_2():
           flecha([(1104, p), (1140, p), (1140, n), (1154, n)]), compuerta(1180, n, '¿Cómo se paga?'),
           flecha([(1180, n + 26), (1180, t - 28)], 'Carta de crédito', 64, 150), tarea(1118, t, ['Banco paga contra', 'documentos']),
           flecha([(1206, n), (1238, n)], 'T/T', 0, -12), tarea(1240, n, ['Pagar saldo']),
+          reloj(1302, n + 26), flecha([(1302, n + 43), (1302, a - 25)]), propuesta(1242, a, ['Aparece en Hoy', '(vence a la ETD)'], w=120, hecha=True),
           flecha([(1364, n), (1500, n), (1500, a - 30)]),
           flecha([(1242, t), (1500, t), (1500, a + 30)]),
           tarea(1430, a, ['Importación'], w=140, h=60, sub=True),
@@ -532,7 +539,8 @@ def bpmn_p2p_2():
     notas = ['Documentos de embarque: BL, factura comercial, packing list, certificado de origen (arancel 0 % con tratado) y certificado de inspección.',
              'Importación [+] es su propio proceso: tránsito, aduana, retiro y transporte a bodega.',
              'Calce de 3 vías: se comparan la OC, lo recibido y la factura antes de cerrar la compra.',
-             'Reloj (confirmado el 27-12-2026, editable en Ajustes): si pasa la fecha de embarque (ETD) de la OC y no hay aviso de embarque, al día siguiente aparece en Pendientes para preguntarle al proveedor. No cancela la producción.']
+             'Reloj (confirmado el 27-12-2026, editable en Ajustes): si pasa la fecha de embarque (ETD) de la OC y no hay aviso de embarque, al día siguiente aparece en Pendientes para preguntarle al proveedor. No cancela la producción.',
+             'Relojes de pago (27-12-2026, por revisar con Nico): al emitir la OC se programan los pagos. En T/T el anticipo vence el día de la OC y el saldo a la ETD; con carta de crédito, el total el día de la OC. Aparecen en Hoy desde 7 días antes.']
     for k, tx in enumerate(notas):
         s.append(texto(40, 705 + k * 24, '• ' + tx, 12.5, ancla='start'))
     return guardar('bpmn-p2p-2', s, W, H)
@@ -944,11 +952,65 @@ def cliente_sucursales():
     s.append(texto(W / 2, 548, 'Al fusionar dos fichas con ciudades distintas, las dos ciudades quedan como sucursales: no hay que elegir una.', 13, color=SUAVE))
     return guardar('cliente-sucursales', s, W, H)
 
+# ───────────────────────── Agente único (fase 1) ─────────────────────────
+
+def almacen(cx, cy, lineas):
+    """Almacén de datos de BPMN: lo que queda guardado y se puede consultar después."""
+    w, h = 120, 64
+    x, y = cx - w / 2, cy - h / 2
+    return (f'<path d="M{x},{y + 10} L{x},{y + h - 10} A{w / 2},10 0 0 0 {x + w},{y + h - 10} L{x + w},{y + 10}" fill="#ffffff" stroke="{TINTA}" stroke-width="1.6"/>'
+            f'<ellipse cx="{cx}" cy="{y + 10}" rx="{w / 2}" ry="10" fill="#ffffff" stroke="{TINTA}" stroke-width="1.6"/>'
+            + texto(cx, cy + 8, lineas, 11.5))
+
+def bpmn_agente():
+    W, H = 1900, 860
+    s = lienzo(W, H, 'BPMN — El agente GESI: consulta y prepara solo; lo que compromete, lo aprueba Nico',
+               'Fase 1, 27-12-2026 · un solo agente para toda la app · por revisar con Nico')
+    carriles = [('Nico', 80, 230, '#f3f7fb'), ('Agente GESI', 230, 470, '#ffffff'), ('App', 470, 620, '#f3f7fb')]
+    s += pool(20, 1880, carriles, 'Agente')
+    r1, r2, r3, ap = 290, 350, 410, 545
+    s += [inicio(110, 155), texto(110, 118, ['Pregunta desde', 'cualquier pantalla'], 11),
+          flecha([(110, 171), (110, r2), (148, r2)]), tarea(150, r2, ['Leer la pregunta', 'y la pantalla'], w=150),
+          flecha([(300, r2), (342, r2)]), compuerta(368, r2, ''),
+          texto(352, r2 - 34, '¿Qué pide?', 11, 'bold', ancla='end'),
+          flecha([(368, r2 - 26), (368, r1), (518, r1)]), texto(380, r1 - 8, 'Un dato o un cálculo', 10.5, 'bold', ancla='start', color=SUAVE),
+          flecha([(394, r2), (518, r2)]), texto(404, r2 - 8, 'Un borrador', 10.5, 'bold', ancla='start', color=SUAVE),
+          flecha([(368, r2 + 26), (368, r3 + 30), (518, r3 + 30)]), texto(380, r3 + 22, 'Algo que compromete', 10.5, 'bold', ancla='start', color=SUAVE),
+          tarea(520, r1, ['Consultar y calcular', 'con fuente'], w=160),
+          tarea(520, r2, ['Crear un borrador', '(no sale de la app)'], w=160),
+          tarea(520, r3 + 30, ['Dejar una', 'propuesta'], w=160, resalte=True),
+          flecha([(680, r1), (925, r1), (925, r2 - 26)]),
+          flecha([(680, r2), (848, r2)]),
+          flecha([(680, r3 + 30), (925, r3 + 30), (925, r2 + 26)]),
+          tarea(850, r2, ['Responder citando', 'código y fecha'], w=150),
+          flecha([(1000, r2), (1062, r2)]), fin(1080, r2, ['Respuesta', 'en el chat']),
+          flecha([(600, r3 + 56), (600, ap - 20)], None, color=SUAVE, guion='4,3'),
+          caja(540, ap - 20, 120, 44, ['Propuesta', 'pendiente'], '#fff7ed', '#b45309', 11.5),
+          mensaje([(660, ap), (1180, ap), (1180, 171)]),
+          inicio(1180, 155), texto(1180, 118, ['Hay una propuesta', 'esperando'], 11),
+          flecha([(1196, 155), (1228, 155)]), tarea(1230, 155, ['Revisar en', 'Agente u Hoy'], w=140),
+          flecha([(1370, 155), (1424, 155)]), compuerta(1450, 155, '¿La aprueba?'),
+          flecha([(1476, 155), (1572, 155)], 'No', 0, -12), fin(1590, 155, ['Descartada']),
+          flecha([(1450, 181), (1450, ap - 26)], 'Sí', 14, 0),
+          tarea(1375, ap, ['Aplicar con la acción', 'de la pantalla'], w=150),
+          flecha([(1525, ap), (1572, ap)]), fin(1590, ap, ['Aplicada']),
+          almacen(1770, ap, ['Bitácora'])]
+    s.append(texto(1770, ap - 52, ['Cada paso queda', 'registrado'], 10.5, color=SUAVE))
+    s.append(texto(40, 660, 'Notas', 14, 'bold', ancla='start'))
+    notas = ['Consultar y calcular: productos, proveedores, compras, costeos y fletes (de la app y del historial de Importa), clientes, ofertas, reportes y el dólar del día. Cada dato lleva su código GESI y su fecha; si no existe, lo dice.',
+             'Borrador: oferta (con su margen y el aviso si queda bajo el mínimo de Ajustes), texto de la RFQ y vista previa de la OC. Quedan en la app; no se envían.',
+             'Algo que compromete = va a terceros, compromete precio o plata, o cambia datos maestros: marcar una oferta enviada, elegir o descartar una cotización, registrar un pago, cambiar la etapa de un cliente.',
+             'Aprobar corre la misma acción que la pantalla, con sus validaciones; si falla, la propuesta sigue pendiente con el motivo. El agente no tiene cómo enviar correos ni emitir una OC.',
+             'Bitácora: pregunta, cada consulta con los códigos que leyó, respuesta, propuesta, aprobación o descarte. Es el reporte «Bitácora del agente».']
+    for k, tx in enumerate(notas):
+        s.append(texto(40, 690 + k * 26, '• ' + tx, 12, ancla='start'))
+    return guardar('bpmn-agente', s, W, H)
+
 if __name__ == '__main__':
     hechos = [agente_gesi(), ciclos_gesi(), scor_procesos(), scor_metricas(), niveles_bpmn(),
               contextos_gesi(), ids_relacion(), modelo_abastecimiento(), estados_cotizacion(), estados_importacion(),
               hacia_donde_vamos(), bpmn_p2p_1(), bpmn_p2p_2(), modelo_p2p(), estados_compra(),
-              tabla_intermedia(), formato_oc(), bpmn_precios(), costo_estimado(), base_productos(), clases_ppr(), familias_opciones(), modelo_clientes(), bpmn_vender(), cliente_sucursales()]
+              tabla_intermedia(), formato_oc(), bpmn_precios(), costo_estimado(), base_productos(), clases_ppr(), familias_opciones(), modelo_clientes(), bpmn_vender(), cliente_sucursales(), bpmn_agente()]
     import json
     with open(os.path.join(SALIDA, 'diagramas.json'), 'w') as f:
         json.dump(hechos, f)

@@ -117,3 +117,31 @@ de gestiones que no existía.
   Lvzhou no lo informa en su lista; son los formatos más comunes del mercado chileno (Sodimac, Cosmoplas,
   distribuidores de losa radiante) y de los catálogos europeos de tubo preaislado. Confirmar con el packing list.
 - **El PE-RT se reconoce como Tubo** (material PE-RT, unión por compresión) y no lleva PN de la DIN 8077, que es de PPR.
+
+## 2026-12-27 — Fases 0 y 1: un solo agente, reportes y pagos programados
+
+Construido en la demo (rama `claude/charming-turing-m97tzp`) para que Nico lo revise. Diseño y dibujos en
+[diseno/agente.md](diseno/agente.md).
+
+- **Un solo agente para toda la app**, con un chat en cada pantalla. Consulta, calcula y prepara borradores
+  sin pedir permiso. Lo que va a terceros, compromete precio o plata, o cambia datos maestros, lo deja como
+  propuesta; aprobarla corre la misma acción de la pantalla. Todo queda en la bitácora.
+- **Plantilla de impresión común** con el membrete de GESI para OC, oferta, lista, RFQ y reportes.
+- **Dólar del día** desde mindicador.cl (Banco Central), con fecha y fuente; cada costeo guarda de dónde salió
+  su dólar.
+- **Catorce reportes** con titular, origen, Excel e impresión, y la pantalla **Hoy**, donde cada bloque dice
+  qué regla lo hizo aparecer.
+
+Por revisar con Nico (se tomaron para poder avanzar; se cambian sin rehacer nada):
+
+- **Pagos programados:** en T/T, anticipo al día de la OC y saldo a la ETD; con carta de crédito, el total al
+  día de la OC. Aparecen en Hoy 7 días antes.
+- **Margen mínimo de una oferta: 20%** en la demo, en Ajustes. Bajo eso avisan el agente y la hoja de
+  márgenes. En producción está vacío hasta que Nico lo escriba: vacío no avisa.
+- **Qué pide aprobación:** marcar una oferta enviada, elegir o descartar una cotización, registrar un pago y
+  cambiar la etapa de un cliente. **Emitir la OC no está entre las propuestas**: se hace en la pantalla de la
+  compra, porque es el compromiso más grande con un proveedor.
+- **El historial de Importa** se trae con `scripts/migrar-importa.ts`, que hay que correr en el servidor (la
+  base de Importa está allá). Hasta entonces el agente solo ve los fletes de los costeos de la app.
+- **Las evaluaciones del agente** corren en modo de prueba sin clave. Con el modelo real hay que correrlas en
+  el servidor (`GESI_EVAL_REAL=1 npm run evals:agente`), y cuestan.

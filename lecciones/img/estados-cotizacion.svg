@@ -22,10 +22,15 @@
 <rect x="515" y="505" width="180" height="64" rx="32" fill="none" stroke="#b91c1c" stroke-width="1.5"/>
 <path d="M320,465 L518,437" fill="none" stroke="#1f2937" stroke-width="1.7" marker-end="url(#punta)"/><text font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#4b5563"><tspan x="419.0" y="437.0">Nico aprueba</tspan></text>
 <path d="M320,488 L518,537" fill="none" stroke="#1f2937" stroke-width="1.7" marker-end="url(#punta)"/><text font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#4b5563"><tspan x="409.0" y="530.5">no pasa o se elige otra</tspan></text>
-<rect x="800" y="260" width="360" height="150" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6"/>
-<text font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#1f2937"><tspan x="980" y="284.0">Reglas (guardas)</tspan></text>
-<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="820" y="318.0">• Solo una RECIBIDA puede pasar a EVALUADA</tspan></text>
-<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="820" y="342.0">• Solo una EVALUADA puede quedar SELECCIONADA</tspan></text>
-<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="820" y="366.0">• SELECCIONADA exige tu aprobación</tspan></text>
-<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="820" y="390.0">• Doble borde = estado final</tspan></text>
+<rect x="790" y="200" width="390" height="270" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6"/>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#1f2937"><tspan x="985" y="224.0">Reglas (guardas)</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="256.0">• Solo una RECIBIDA puede pasar a EVALUADA</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="279.0">• Solo una EVALUADA puede quedar SELECCIONADA,</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="302.0">  y una sola por compra</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="325.0">• SELECCIONADA exige tu aprobación</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="348.0">• Descartar pide el motivo</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="371.0">• Emitir la OC la deja SELECCIONADA sola;</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="394.0">  anular la OC la devuelve a EVALUADA</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="417.0">• Volver atrás pide una nota</tspan></text>
+<text font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="start" dominant-baseline="middle" fill="#1f2937"><tspan x="810" y="440.0">• Doble borde = estado final</tspan></text>
 </svg>
